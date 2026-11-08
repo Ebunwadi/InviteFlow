@@ -14,3 +14,4 @@ coverage/
 .DS_Store
 *.tsbuildinfo
 apps/api/src/generated/
+apps/web/next-env.d.ts

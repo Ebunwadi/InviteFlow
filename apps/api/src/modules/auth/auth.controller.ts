@@ -1,12 +1,13 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { sessionCookieName, sessionCookieOptions } from './auth.utils';
-import { RequestWithUser, SessionGuard } from './session.guard';
-import { PublicUser } from './types';
+import { SessionGuard } from './session.guard';
+import type { RequestWithUser } from './session.guard';
+import type { PublicUser } from './types';
 
 @Controller('auth')
 export class AuthController {

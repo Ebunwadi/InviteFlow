@@ -7,14 +7,13 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      # After the first online npm install, commit package-lock.json and
-      # switch this step to `npm ci` for fully reproducible installs.
+      # Use the committed lockfile for reproducible dependency installation.
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Generate Prisma client
         run: npm run db:generate
         env:

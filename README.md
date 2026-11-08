@@ -61,8 +61,10 @@ npm test
 npm run build
 ```
 
-Once `npm install` succeeds, **commit the generated `package-lock.json`** so
-CI can be upgraded from `npm install` to reproducible `npm ci`.
+CI uses the committed `package-lock.json` with `npm ci` for reproducible installs.
+When dependencies change, update and commit the lockfile alongside the manifests.
+Next.js generates `apps/web/next-env.d.ts` automatically via `next typegen`,
+which runs before the frontend TypeScript check.
 
 ## 4. Useful commands
 
