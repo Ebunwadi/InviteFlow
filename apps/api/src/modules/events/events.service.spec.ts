@@ -6,14 +6,14 @@ const draft = { id: 'event-1', ownerId: 'owner-1', title: 'Our Wedding',
   status: 'DRAFT', rsvpDeadline: null, sessions: [] };
 
 describe('EventsService', () => {
-  it("never lists another organiser\'s events", async () => {
+  it("never lists another organiser's events", async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const db = { event: { findMany } } as unknown as PrismaService;
     await new EventsService(db).list('owner-1');
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { ownerId: 'owner-1' } }));
   });
 
-  it("does not reveal other owners\' events", async () => {
+  it("does not reveal other owners' events", async () => {
     const db = { event: { findFirst: jest.fn().mockResolvedValue(null) } } as unknown as PrismaService;
     await expect(new EventsService(db).one('other-owner', 'event-1')).rejects.toThrow(NotFoundException);
     expect(db.event.findFirst).toHaveBeenCalledWith(expect.objectContaining({
