@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # After the first online npm install, commit package-lock.json and
+      # switch this step to `npm ci` for fully reproducible installs.
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Generate Prisma client
+        run: npm run db:generate
+        env:
+          DATABASE_URL: postgresql://inviteflow:dev@localhost:5432/inviteflow
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm run test
+      - name: Build apps
+        run: npm run build
+        env:
+          DATABASE_URL: postgresql://inviteflow:dev@localhost:5432/inviteflow
+          API_INTERNAL_URL: http://localhost:8001
