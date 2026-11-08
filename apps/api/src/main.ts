@@ -1,0 +1,42 @@
+import 'reflect-metadata';
+import 'dotenv/config';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
+import type { Request, Response, NextFunction } from 'express';
+import { AppModule } from './app.module';
+
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule);
+  app.setGlobalPrefix('api/v1');
+  app.use(helmet());
+  app.use(cookieParser());
+  const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
+
+  // API is proxied by Next.js on the same browser origin. For direct API calls,
+  // only the configured frontend origin may make credentialed browser requests.
+  app.enableCors({ origin: frontendUrl, credentials: true });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      const origin = req.headers.origin;
+      if (origin && origin !== frontendUrl) {
+        res.status(403).json({ statusCode: 403, message: 'Origin not allowed' });
+        return;
+      }
+    }
+    next();
+  });
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+    transformOptions: { enableImplicitConversion: false },
+  }));
+
+  const port = Number(process.env.PORT ?? 8001);
+  await app.listen(port, '0.0.0.0');
+  console.log(`InviteFlow API listening at http://localhost:${port}/api/v1`);
+}
+
+void bootstrap();
