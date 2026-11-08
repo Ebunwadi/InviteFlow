@@ -8,6 +8,6 @@ export class RegisterDto {
   displayName!: string;
 
   // Long passphrases are allowed. No artificial special-character rules.
-  @IsString() @MinLength(12) @MaxLength(128)
+  @IsString() @MinLength(8) @MaxLength(128)
   password!: string;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { useState, type SubmitEventHandler } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
@@ -17,7 +17,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
     setBusy(true);
     setError('');
@@ -31,7 +31,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to sign in.');
     } finally { setBusy(false); }
-  }
+  };
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-12">
@@ -43,7 +43,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           <form onSubmit={handleSubmit} className="space-y-5">
             {isRegister && <div><label className="label" htmlFor="display-name">Your name</label><input className="input" id="display-name" autoComplete="name" minLength={2} maxLength={160} required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="How should we address you?"/></div>}
             <div><label className="label" htmlFor="email">Email address</label><input className="input" id="email" type="email" autoComplete="email" maxLength={320} required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></div>
-            <div><label className="label" htmlFor="password">Password</label><input className="input" id="password" type="password" autoComplete={isRegister ? 'new-password' : 'current-password'} required minLength={isRegister ? 12 : undefined} value={password} onChange={e => setPassword(e.target.value)} placeholder={isRegister ? 'At least 12 characters' : 'Your password'}/></div>
+            <div><label className="label" htmlFor="password">Password</label><input className="input" id="password" type="password" autoComplete={isRegister ? 'new-password' : 'current-password'} required minLength={isRegister ? 8: undefined} value={password} onChange={e => setPassword(e.target.value)} placeholder={isRegister ? 'At least 8 characters' : 'Your password'}/></div>
             {error && <p role="alert" className="rounded-lg bg-[#fff0ee] border border-[#efceca] px-3 py-3 text-sm text-[#a43c36]">{error}</p>}
             <button type="submit" disabled={busy} className="btn-primary w-full">{busy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'} {!busy && <ArrowRight size={17}/>}</button>
           </form>

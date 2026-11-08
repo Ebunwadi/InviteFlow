@@ -66,17 +66,17 @@ CI can be upgraded from `npm install` to reproducible `npm ci`.
 
 ## 4. Useful commands
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Start Next.js and NestJS together |
-| `npm run dev:web` | Start frontend only |
-| `npm run dev:api` | Start backend only |
-| `npm run db:up` | Start local PostgreSQL |
-| `npm run db:down` | Stop database (retains data volume) |
-| `npm run db:migrate` | Apply development migrations |
-| `npm run db:studio` | Open Prisma's database browser |
-| `npm run test` | Run backend unit tests |
-| `npm run build` | Compile backend and frontend |
+| Command              | Purpose                             |
+| -------------------- | ----------------------------------- |
+| `npm run dev`        | Start Next.js and NestJS together   |
+| `npm run dev:web`    | Start frontend only                 |
+| `npm run dev:api`    | Start backend only                  |
+| `npm run db:up`      | Start local PostgreSQL              |
+| `npm run db:down`    | Stop database (retains data volume) |
+| `npm run db:migrate` | Apply development migrations        |
+| `npm run db:studio`  | Open Prisma's database browser      |
+| `npm run test`       | Run backend unit tests              |
+| `npm run build`      | Compile backend and frontend        |
 
 ### Ports
 
