@@ -18,6 +18,7 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   sessions        Session[]
+  events          Event[]
 
   @@map("users")
 }
@@ -35,4 +36,58 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+/// The organiser-owned celebration. Only drafts can be edited in Sprint 2.
+enum EventType {
+  WEDDING
+  BIRTHDAY
+  GRADUATION
+  CORPORATE
+  OTHER
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Event {
+  id           String         @id @default(uuid())
+  ownerId      String         @map("owner_id")
+  title        String         @db.VarChar(160)
+  slug         String         @unique @db.VarChar(190)
+  description  String?        @db.VarChar(1000)
+  type         EventType      @default(OTHER)
+  status       EventStatus    @default(DRAFT)
+  timezone     String         @default("UTC") @db.VarChar(64)
+  rsvpDeadline DateTime?      @map("rsvp_deadline") @db.Timestamptz(6)
+  capacity     Int?
+  publishedAt  DateTime?      @map("published_at") @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner        User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  sessions     EventSession[]
+
+  @@index([ownerId, updatedAt])
+  @@map("events")
+}
+
+/// Each event can have one or more independently scheduled parts.
+model EventSession {
+  id           String    @id @default(uuid())
+  eventId      String    @map("event_id")
+  title        String    @db.VarChar(100)
+  startsAt     DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime? @map("ends_at") @db.Timestamptz(6)
+  venueName    String?   @map("venue_name") @db.VarChar(160)
+  venueAddress String?   @map("venue_address") @db.VarChar(400)
+  capacity     Int?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  event        Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, startsAt])
+  @@map("event_sessions")
 }

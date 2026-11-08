@@ -1,0 +1,111 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { ArrowLeft, CalendarDays, Edit3, Trash2 } from 'lucide-react';
+import { OrganiserShell } from '@/components/organiser-shell';
+import { EventForm } from '@/components/event-form';
+import { SessionForm } from '@/components/session-form';
+import { api } from '@/lib/api';
+import { eventDate } from '@/lib/events';
+import type { EventDetail, EventSession, EventWrite, SessionWrite } from '@/lib/events';
+
+function EventWorkspace({ eventId }: { eventId: string }) {
+  const router = useRouter();
+  const [event, setEvent] = useState<EventDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editingSession, setEditingSession] = useState<EventSession | null>(null);
+  const [showNewSession, setShowNewSession] = useState(false);
+  const [editingEvent, setEditingEvent] = useState(false);
+
+  const reload = useCallback(async () => {
+    const next = await api<EventDetail>(`/events/${eventId}`);
+    setEvent(next);
+  }, [eventId]);
+
+  useEffect(() => {
+    let active = true;
+    api<EventDetail>(`/events/${eventId}`).then(next => { if (active) setEvent(next); })
+      .catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load event'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [eventId]);
+
+  async function perform(action: () => Promise<void>, success: string) {
+    setBusy(true); setError(''); setNotice('');
+    try { await action(); await reload(); setNotice(success); }
+    catch (e: unknown) { setError(e instanceof Error ? e.message : 'Something went wrong'); }
+    finally { setBusy(false); }
+  }
+  async function updateEvent(data: EventWrite) {
+    await perform(async () => { await api(`/events/${eventId}`, {method:'PATCH', body:JSON.stringify(data)}); setEditingEvent(false); }, 'Event details saved');
+  }
+  async function saveSession(data: SessionWrite) {
+    await perform(async () => {
+      const path = editingSession ? `/events/${eventId}/sessions/${editingSession.id}` : `/events/${eventId}/sessions`;
+      await api(path, {method:editingSession ? 'PATCH' : 'POST', body:JSON.stringify(data)});
+      setEditingSession(null);setShowNewSession(false);
+    }, 'Session saved');
+  }
+  async function removeSession(sessionId: string) {
+    if (!window.confirm('Remove this session?')) return;
+    await perform(async () => { await api(`/events/${eventId}/sessions/${sessionId}`, {method:'DELETE'}); }, 'Session removed');
+  }
+  async function publish() {
+    if (!window.confirm('Publish this event? Published event details will be read-only during Sprint 2.')) return;
+    await perform(async () => { await api(`/events/${eventId}/publish`, {method:'POST'}); }, 'Event published');
+  }
+  async function archive() {
+    if (!window.confirm('Archive this event?')) return;
+    await perform(async () => { await api(`/events/${eventId}/archive`, {method:'POST'}); }, 'Event archived');
+  }
+  async function removeEvent() {
+    if (!window.confirm('Permanently delete this draft event and all its sessions?')) return;
+    setBusy(true);setError('');
+    try { await api(`/events/${eventId}`, {method:'DELETE'}); router.push('/dashboard'); }
+    catch (e: unknown) { setError(e instanceof Error ? e.message : 'Delete failed'); setBusy(false); }
+  }
+
+  if (loading) return <p role="status" className="mt-10">Loading event…</p>;
+  if (!event) return <p role="alert" className="mt-10 text-red-700">{error || 'Event not found'}</p>;
+  const isDraft = event.status === 'DRAFT';
+  return <div className="py-10 pb-24">
+    <Link href="/dashboard" className="inline-flex gap-2 items-center text-sm text-[#637a6b] hover:underline"><ArrowLeft size={16}/> Back to dashboard</Link>
+    <div className="flex flex-wrap items-start justify-between gap-4 mt-9">
+      <div><div className="eyebrow">{event.type.replace('_',' ')} · {event.status}</div><h1 className="font-serif text-4xl sm:text-5xl mt-3">{event.title}</h1><p className="text-[#708176] mt-3">{event.description || 'No description yet'} · {event.timezone}</p></div>
+      <div className="flex flex-wrap gap-2">
+        {isDraft && <button className="btn-secondary" type="button" onClick={()=>setEditingEvent(v=>!v)}><Edit3 size={15}/> {editingEvent ? 'Close editor' : 'Edit details'}</button>}
+        {isDraft && <button className="btn-primary" type="button" disabled={busy || !event.sessions.length} onClick={()=>void publish()}>Publish event</button>}
+        {event.status === 'PUBLISHED' && <button className="btn-secondary" type="button" disabled={busy} onClick={()=>void archive()}>Archive</button>}
+      </div>
+    </div>
+    {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
+    {notice && <p role="status" className="mt-5 rounded-lg bg-green-50 p-4 text-green-900">{notice}</p>}
+    {editingEvent && isDraft && <div className="mt-7"><EventForm key={event.id} initial={event} saving={busy} onSave={updateEvent}/></div>}
+    {!isDraft && <div className="panel p-5 mt-6 text-sm text-[#667b6d]">This event is {event.status.toLowerCase()}. Its details and sessions are read-only. Invitation publication and revision controls arrive in later sprints.</div>}
+    <section className="mt-12">
+      <div className="flex items-center justify-between gap-4 flex-wrap"><h2 className="font-serif text-3xl">Ceremonies and sessions</h2>{isDraft && !showNewSession && !editingSession && <button className="btn-secondary" onClick={()=>setShowNewSession(true)} type="button">+ Add session</button>}</div>
+      <p className="text-[#758579] mt-2 mb-6">Manage distinct parts of the event, such as a ceremony and a reception. Times below use the event timezone.</p>
+      {(showNewSession || editingSession) && isDraft && <div className="mb-5"><SessionForm key={editingSession?.id ?? 'new'} initial={editingSession ?? undefined} saving={busy} onSave={saveSession} onCancel={()=>{setEditingSession(null);setShowNewSession(false);}}/></div>}
+      {!event.sessions.length && <div className="panel p-8 text-[#758579]">No sessions yet. Add at least one before publishing.</div>}
+      <div className="grid gap-4">{event.sessions.map(s => <article className="panel p-6" key={s.id}>
+        <div className="flex justify-between gap-3 flex-wrap"><div className="flex items-center gap-3"><CalendarDays size={21} className="text-[#648777]"/><h3 className="font-serif text-2xl">{s.title}</h3></div>
+          {isDraft && <div className="flex gap-2"><button type="button" className="btn-secondary !py-2 !px-3" disabled={busy} onClick={()=>{setEditingSession(s);setShowNewSession(false);}}>Edit</button><button type="button" className="btn-secondary !py-2 !px-3" disabled={busy} aria-label={`Delete ${s.title}`} onClick={()=>void removeSession(s.id)}><Trash2 size={16}/></button></div>}
+        </div>
+        <p className="text-[#667b6e] mt-3">{eventDate(s.startsAt,event.timezone)}{s.endsAt ? ` – ${eventDate(s.endsAt,event.timezone)}` : ''}</p>
+        {(s.venueName || s.venueAddress) && <p className="text-sm text-[#7b877e] mt-2">{[s.venueName,s.venueAddress].filter(Boolean).join(' · ')}</p>}
+        {s.capacity && <p className="text-xs text-[#89978a] mt-2">Capacity: {s.capacity}</p>}
+      </article>)}</div>
+    </section>
+    {isDraft && <div className="mt-12 border-t border-[#dce5da] pt-6"><button className="text-red-700 text-sm flex gap-2 items-center hover:underline" type="button" disabled={busy} onClick={()=>void removeEvent()}><Trash2 size={16}/> Delete draft event</button></div>}
+  </div>;
+}
+
+export default function EventDetailPage() {
+  const { eventId } = useParams<{ eventId: string }>();
+  return <OrganiserShell>{() => <div className="shell"><EventWorkspace eventId={eventId}/></div>}</OrganiserShell>;
+}

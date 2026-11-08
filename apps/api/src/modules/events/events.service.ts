@@ -1,0 +1,161 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { PrismaService } from '../../database/prisma.service';
+import type { CreateEventDto } from './dto/create-event.dto';
+import type { UpdateEventDto } from './dto/update-event.dto';
+import type { CreateSessionDto } from './dto/create-session.dto';
+import type { UpdateSessionDto } from './dto/update-session.dto';
+import { assertTimeZone, instant, titleSlug, validateWindow } from './event-validation';
+
+@Injectable()
+export class EventsService {
+  constructor(private readonly db: PrismaService) {}
+
+  /** Always scope by ownerId taken from the authenticated session, never user input. */
+  list(ownerId: string) {
+    return this.db.event.findMany({
+      where: { ownerId },
+      include: { _count: { select: { sessions: true } } },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  async one(ownerId: string, eventId: string) {
+    const event = await this.db.event.findFirst({
+      where: { id: eventId, ownerId },
+      include: { sessions: { orderBy: { startsAt: 'asc' } } },
+    });
+    // 404 instead of 403 avoids leaking whether another organiser owns this ID.
+    if (!event) throw new NotFoundException('Event not found');
+    return event;
+  }
+
+  create(ownerId: string, dto: CreateEventDto) {
+    assertTimeZone(dto.timezone);
+    const title = dto.title.trim();
+    if (title.length < 3) throw new BadRequestException('Event title must be at least 3 characters');
+    // A random suffix makes slugs safe for similarly-named celebrations.
+    const slug = `${titleSlug(title)}-${randomBytes(8).toString('hex')}`;
+    return this.db.event.create({
+      data: {
+        ownerId, title, slug, type: dto.type, timezone: dto.timezone,
+        description: dto.description?.trim() ?? null,
+        rsvpDeadline: dto.rsvpDeadline ? instant(dto.rsvpDeadline) : null,
+        capacity: dto.capacity ?? null,
+      },
+      include: { sessions: true },
+    });
+  }
+
+  async update(ownerId: string, eventId: string, dto: UpdateEventDto) {
+    const event = await this.one(ownerId, eventId);
+    this.assertDraft(event.status);
+    if (dto.timezone !== undefined) assertTimeZone(dto.timezone);
+    if (dto.title !== undefined && dto.title.trim().length < 3) throw new BadRequestException('Event title must be at least 3 characters');
+    const data = {
+      ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+      ...(dto.description !== undefined ? { description: dto.description?.trim() ?? null } : {}),
+      ...(dto.type !== undefined ? { type: dto.type } : {}),
+      ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
+      ...(dto.rsvpDeadline !== undefined ? { rsvpDeadline: dto.rsvpDeadline ? instant(dto.rsvpDeadline) : null } : {}),
+      ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
+    };
+    const result = await this.db.event.updateMany({ where: { id: eventId, ownerId, status: 'DRAFT' }, data });
+    if (!result.count) throw new ConflictException('Event changed; refresh and retry');
+    return this.one(ownerId, eventId);
+  }
+
+  /** Publish only after at least one ceremony/session is configured. */
+  async publish(ownerId: string, eventId: string) {
+    return this.db.$transaction(async (tx) => {
+      const event = await tx.event.findFirst({
+        where: { id: eventId, ownerId },
+        include: { sessions: { orderBy: { startsAt: 'asc' } } },
+      });
+      if (!event) throw new NotFoundException('Event not found');
+      this.assertDraft(event.status);
+      if (!event.sessions.length) throw new BadRequestException('Add at least one session before publishing');
+      if (event.rsvpDeadline && event.rsvpDeadline >= event.sessions[0].startsAt) {
+        throw new BadRequestException('RSVP deadline must precede the first session');
+      }
+      const updated = await tx.event.updateMany({
+        where: { id: eventId, ownerId, status: 'DRAFT' },
+        data: { status: 'PUBLISHED', publishedAt: new Date() },
+      });
+      if (!updated.count) throw new ConflictException('Event changed; refresh and retry');
+      return tx.event.findUniqueOrThrow({
+        where: { id: eventId }, include: { sessions: { orderBy: { startsAt: 'asc' } } },
+      });
+    });
+  }
+
+  async archive(ownerId: string, eventId: string) {
+    await this.one(ownerId, eventId);
+    const updated = await this.db.event.updateMany({
+      where: { id: eventId, ownerId, status: 'PUBLISHED' }, data: { status: 'ARCHIVED' },
+    });
+    if (!updated.count) throw new ConflictException('Only published events can be archived');
+    return this.one(ownerId, eventId);
+  }
+
+  async remove(ownerId: string, eventId: string): Promise<void> {
+    await this.one(ownerId, eventId);
+    const result = await this.db.event.deleteMany({ where: { id: eventId, ownerId, status: 'DRAFT' } });
+    if (!result.count) throw new ConflictException('Only drafts can be deleted');
+  }
+
+  async createSession(ownerId: string, eventId: string, dto: CreateSessionDto) {
+    const event = await this.one(ownerId, eventId);
+    this.assertDraft(event.status);
+    if (dto.title.trim().length < 2) throw new BadRequestException('Session title must be at least 2 characters');
+    const startsAt = instant(dto.startsAt);
+    const endsAt = dto.endsAt ? instant(dto.endsAt) : null;
+    validateWindow(startsAt, endsAt);
+    return this.db.eventSession.create({
+      data: {
+        eventId, title: dto.title.trim(), startsAt, endsAt,
+        venueName: dto.venueName?.trim() ?? null,
+        venueAddress: dto.venueAddress?.trim() ?? null,
+        capacity: dto.capacity ?? null,
+      },
+    });
+  }
+
+  async updateSession(ownerId: string, eventId: string, sessionId: string, dto: UpdateSessionDto) {
+    const event = await this.one(ownerId, eventId);
+    this.assertDraft(event.status);
+    const old = await this.db.eventSession.findFirst({ where: { id: sessionId, eventId } });
+    if (!old) throw new NotFoundException('Session not found');
+    if (dto.title !== undefined && dto.title.trim().length < 2) throw new BadRequestException('Session title must be at least 2 characters');
+    const startsAt = dto.startsAt === undefined ? old.startsAt : instant(dto.startsAt);
+    const endsAt = dto.endsAt === undefined ? old.endsAt : dto.endsAt ? instant(dto.endsAt) : null;
+    validateWindow(startsAt, endsAt);
+    // Relationship filter re-checks ownership and DRAFT at the write boundary.
+    const result = await this.db.eventSession.updateMany({
+      where: { id: sessionId, eventId, event: { ownerId, status: 'DRAFT' } },
+      data: {
+        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+        ...(dto.startsAt !== undefined ? { startsAt } : {}),
+        ...(dto.endsAt !== undefined ? { endsAt } : {}),
+        ...(dto.venueName !== undefined ? { venueName: dto.venueName?.trim() ?? null } : {}),
+        ...(dto.venueAddress !== undefined ? { venueAddress: dto.venueAddress?.trim() ?? null } : {}),
+        ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
+      },
+    });
+    if (!result.count) throw new ConflictException('Event changed; refresh and retry');
+    return this.db.eventSession.findFirstOrThrow({ where: { id: sessionId, eventId } });
+  }
+
+  async removeSession(ownerId: string, eventId: string, sessionId: string): Promise<void> {
+    const event = await this.one(ownerId, eventId);
+    this.assertDraft(event.status);
+    const result = await this.db.eventSession.deleteMany({
+      where: { id: sessionId, eventId, event: { ownerId, status: 'DRAFT' } },
+    });
+    if (!result.count) throw new NotFoundException('Session not found');
+  }
+
+  private assertDraft(status: string) {
+    if (status !== 'DRAFT') throw new ConflictException('Only draft events can be edited');
+  }
+}
