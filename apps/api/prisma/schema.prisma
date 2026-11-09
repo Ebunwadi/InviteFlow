@@ -62,6 +62,8 @@ model Event {
   type         EventType      @default(OTHER)
   customType   String?        @map("custom_type") @db.VarChar(100)
   status       EventStatus    @default(DRAFT)
+  contentRevision Int         @default(0) @map("content_revision")
+  designVersion Int           @default(0) @map("design_version")
   timezone     String         @default("UTC") @db.VarChar(64)
   rsvpDeadline DateTime?      @map("rsvp_deadline") @db.Timestamptz(6)
   capacity     Int?
@@ -70,6 +72,9 @@ model Event {
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner        User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   sessions     EventSession[]
+  design       InvitationDesign?
+  publications DesignPublication[]
+  revisions    EventRevision[]
 
   @@index([ownerId, updatedAt])
   @@map("events")
@@ -91,4 +96,52 @@ model EventSession {
 
   @@index([eventId, startsAt])
   @@map("event_sessions")
+}
+
+  
+/// One mutable invitation design per event; preset templates stay in application code.
+model InvitationDesign {
+  id          String   @id @default(uuid())
+  eventId     String   @unique @map("event_id")
+  templateKey String   @default("botanical") @map("template_key") @db.VarChar(32)
+  headline    String   @db.VarChar(160)
+  message     String   @db.VarChar(1200)
+  accentColor String   @default("#315c4a") @map("accent_color") @db.Char(7)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@map("invitation_designs")
+}
+
+/// Append-only snapshot: previously issued invitations can refer to a specific version.
+model DesignPublication {
+  id                   String   @id @default(uuid())
+  eventId              String   @map("event_id")
+  version              Int
+  eventContentRevision Int      @map("event_content_revision")
+  snapshot             Json
+  publishedById        String   @map("published_by_id")
+  publishedAt          DateTime @default(now()) @map("published_at") @db.Timestamptz(6)
+  event                Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, version])
+  @@index([eventId, publishedAt])
+  @@map("design_publications")
+}
+
+/// Immutable historical record of edits made after the event is published.
+model EventRevision {
+  id        String   @id @default(uuid())
+  eventId   String   @map("event_id")
+  revision  Int
+  action    String   @db.VarChar(80)
+  actorId   String   @map("actor_id")
+  snapshot  Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, revision])
+  @@index([eventId, createdAt])
+  @@map("event_revisions")
 }
