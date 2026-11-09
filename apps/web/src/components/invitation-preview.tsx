@@ -18,7 +18,6 @@ export function InvitationPreview({ event, sessions, design, animate = true }: {
   const [opened, setOpened] = useState(false);
   const template = INVITATION_TEMPLATES.find(item => item.key === design.templateKey) ??
     INVITATION_TEMPLATES[0];
-  const dark = design.templateKey === 'evening';
   return (
     <section aria-label="Invitation preview" className="w-full">
       {animate && !opened && (
