@@ -38,3 +38,44 @@ button:disabled { opacity: .6; cursor: not-allowed; }
   .shell { width: min(100% - 28px, 1152px); }
   .hero-title { font-size: clamp(44px, 12vw, 65px); }
 }
+
+/* Sprint 3 — envelope-opening invitation preview. No animation library required. */
+.invitation-envelope {
+  position: relative;
+  width: min(100%, 280px);
+  aspect-ratio: 1.7;
+  display: grid;
+  place-items: center;
+  border: 2px solid #c9b6a0;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #f5e6d2, #f4e0c6);
+  box-shadow: 0 18px 40px rgba(72, 70, 57, .17);
+  transition: transform .24s ease, box-shadow .24s ease;
+}
+.invitation-envelope:hover, .invitation-envelope:focus-visible {
+  transform: translateY(-5px);
+  box-shadow: 0 23px 48px rgba(72, 70, 57, .25);
+}
+.invitation-envelope::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 100%, 50% 41%, 100% 100%);
+  background: #e4c8a8;
+  border-radius: inherit;
+}
+.invitation-envelope-flap {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 50% 51%, 100% 0);
+  background: #e8d1b4;
+  border-radius: inherit;
+}
+.invitation-reveal { animation: invitation-appear .55s ease both; }
+@keyframes invitation-appear {
+  from { opacity: 0; transform: translateY(20px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .invitation-envelope, .invitation-reveal { animation: none; transition: none; }
+}

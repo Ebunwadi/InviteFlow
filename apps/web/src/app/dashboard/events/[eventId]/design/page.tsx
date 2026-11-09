@@ -19,6 +19,7 @@ function Designer({ eventId }: { eventId: string }) {
   const [revisions, setRevisions] = useState<EventRevision[]>([]);
   const [previewVersion, setPreviewVersion] = useState<DesignPublication | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [hasSavedDesign, setHasSavedDesign] = useState(false);
   const [needsRepublish, setNeedsRepublish] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -35,6 +36,7 @@ function Designer({ eventId }: { eventId: string }) {
     ]).then(([loadedEvent, editor, history, eventHistory]) => {
       if (!active) return;
       setEvent(loadedEvent); setDesign(editor.design);
+      setHasSavedDesign('id' in editor.design);
       setLatest(editor.latestPublication); setVersions(history);
       setRevisions(eventHistory); setNeedsRepublish(editor.needsRepublish);
     }).catch((cause: unknown) => {
@@ -53,7 +55,7 @@ function Designer({ eventId }: { eventId: string }) {
     setBusy(true); setError(''); setNotice('');
     try {
       await api(`/events/${eventId}/design`, { method: 'PUT', body: JSON.stringify(design) });
-      setDirty(false); setNeedsRepublish(!!latest); setNotice('Your invitation draft was saved.');
+      setDirty(false); setHasSavedDesign(true); setNeedsRepublish(!!latest); setNotice('Your invitation draft was saved.');
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Could not save design');
     } finally { setBusy(false); }
@@ -96,7 +98,7 @@ function Designer({ eventId }: { eventId: string }) {
           <Save size={16}/> {busy ? 'Working…' : 'Save draft'}
         </button>
         <button className="btn-primary" type="button"
-          disabled={busy || dirty || !maySave || event.status !== 'PUBLISHED'}
+          disabled={busy || dirty || !hasSavedDesign || !maySave || event.status !== 'PUBLISHED'}
           title={dirty ? 'Save your draft first' : 'Create a new immutable invitation version'}
           onClick={() => void publish()}>
           <Send size={16}/> {latest ? 'Publish new version' : 'Publish invitation'}
