@@ -24,8 +24,9 @@ describe('EventsService PostgreSQL integration', () => {
     } });
     ownerIds.push(owner.id, stranger.id);
     const event = await events.create(owner.id, {
-      title: 'A Birthday Party', type: 'BIRTHDAY', timezone: 'Europe/London',
+      title: 'Family Naming Ceremony', type: 'OTHER', customType: 'Naming Ceremony', timezone: 'Europe/London',
     });
+    expect(event.customType).toBe('Naming Ceremony');
     expect(event.status).toBe('DRAFT');
     expect((await events.list(owner.id)).some(e => e.id === event.id)).toBe(true);
     expect((await events.list(stranger.id)).some(e => e.id === event.id)).toBe(false);

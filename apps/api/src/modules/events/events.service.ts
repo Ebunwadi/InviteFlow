@@ -32,13 +32,14 @@ export class EventsService {
 
   create(ownerId: string, dto: CreateEventDto) {
     assertTimeZone(dto.timezone);
+    const customType = this.normaliseCustomType(dto.type, dto.customType);
     const title = dto.title.trim();
     if (title.length < 3) throw new BadRequestException('Event title must be at least 3 characters');
     // A random suffix makes slugs safe for similarly-named celebrations.
     const slug = `${titleSlug(title)}-${randomBytes(8).toString('hex')}`;
     return this.db.event.create({
       data: {
-        ownerId, title, slug, type: dto.type, timezone: dto.timezone,
+        ownerId, title, slug, type: dto.type, customType, timezone: dto.timezone,
         description: dto.description?.trim() ?? null,
         rsvpDeadline: dto.rsvpDeadline ? instant(dto.rsvpDeadline) : null,
         capacity: dto.capacity ?? null,
@@ -52,10 +53,16 @@ export class EventsService {
     this.assertDraft(event.status);
     if (dto.timezone !== undefined) assertTimeZone(dto.timezone);
     if (dto.title !== undefined && dto.title.trim().length < 3) throw new BadRequestException('Event title must be at least 3 characters');
+    // If the category changes away from OTHER, clear any old custom description.
+    // If a draft is already OTHER, a patch to an unrelated property keeps its label.
+    const type = dto.type ?? event.type;
+    const proposedCustomType = dto.customType !== undefined ? dto.customType : event.customType;
+    const customType = this.normaliseCustomType(type, proposedCustomType);
     const data = {
       ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
       ...(dto.description !== undefined ? { description: dto.description?.trim() ?? null } : {}),
       ...(dto.type !== undefined ? { type: dto.type } : {}),
+      ...((dto.type !== undefined || dto.customType !== undefined) ? { customType } : {}),
       ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
       ...(dto.rsvpDeadline !== undefined ? { rsvpDeadline: dto.rsvpDeadline ? instant(dto.rsvpDeadline) : null } : {}),
       ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
@@ -153,6 +160,19 @@ export class EventsService {
       where: { id: sessionId, eventId, event: { ownerId, status: 'DRAFT' } },
     });
     if (!result.count) throw new NotFoundException('Session not found');
+  }
+
+  /** Only OTHER events carry a human-readable custom category label. */
+  private normaliseCustomType(type: string, value: string | null | undefined): string | null {
+    const customType = value?.trim() ?? '';
+    if (type === 'OTHER') {
+      if (customType.length < 2 || customType.length > 100) {
+        throw new BadRequestException('Enter a celebration type between 2 and 100 characters when choosing Other');
+      }
+      return customType;
+    }
+    if (customType) throw new BadRequestException('Custom celebration type is only allowed for Other');
+    return null;
   }
 
   private assertDraft(status: string) {

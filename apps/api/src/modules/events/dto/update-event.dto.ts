@@ -12,6 +12,9 @@ export class UpdateEventDto {
   @IsOptional() @IsIn(EVENT_TYPES)
   type?: EventKind;
 
+  @IsOptional() @IsString() @MaxLength(100)
+  customType?: string | null;
+
   @IsOptional() @IsString() @MinLength(2) @MaxLength(64)
   timezone?: string;
 

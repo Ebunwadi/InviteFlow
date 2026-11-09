@@ -14,6 +14,10 @@ export class CreateEventDto {
   @IsIn(EVENT_TYPES)
   type!: EventKind;
 
+  // Required when the organiser chooses OTHER; enforced in EventsService.
+  @IsOptional() @IsString() @MaxLength(100)
+  customType?: string | null;
+
   @IsString() @MinLength(2) @MaxLength(64)
   timezone!: string;
 

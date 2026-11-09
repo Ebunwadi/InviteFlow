@@ -60,6 +60,7 @@ model Event {
   slug         String         @unique @db.VarChar(190)
   description  String?        @db.VarChar(1000)
   type         EventType      @default(OTHER)
+  customType   String?        @map("custom_type") @db.VarChar(100)
   status       EventStatus    @default(DRAFT)
   timezone     String         @default("UTC") @db.VarChar(64)
   rsvpDeadline DateTime?      @map("rsvp_deadline") @db.Timestamptz(6)
