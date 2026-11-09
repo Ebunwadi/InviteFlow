@@ -1,4 +1,4 @@
-import { IsHexColor, IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { Matches, IsIn, IsString, MaxLength, MinLength } from 'class-validator';
 
 export const TEMPLATE_KEYS = ['botanical', 'modern', 'evening'] as const;
 
@@ -13,6 +13,7 @@ export class SaveDesignDto {
   @IsString() @MinLength(5) @MaxLength(1200)
   message!: string;
 
-  @IsHexColor()
+  // Accept exactly six HEX digits to match the database constraint.
+  @Matches(/^#[0-9a-fA-F]{6}$/)
   accentColor!: string;
 }

@@ -11,7 +11,9 @@ export class DesignsController {
   constructor(private readonly designs: DesignsService) {}
 
   @Get('templates')
-  templates(@Req() _req: RequestWithUser) { return this.designs.templates(); }
+  templates(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
+    return this.designs.templates(req.user.id, eventId);
+  }
 
   @Get()
   editor(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {

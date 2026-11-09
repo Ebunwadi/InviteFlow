@@ -15,7 +15,10 @@ export const INVITATION_TEMPLATES = [
 export class DesignsService {
   constructor(private readonly db: PrismaService, private readonly events: EventsService) {}
 
-  templates() { return INVITATION_TEMPLATES; }
+  async templates(ownerId: string, eventId: string) {
+    await this.events.one(ownerId, eventId);
+    return INVITATION_TEMPLATES;
+  }
 
   /** Every route checks ownership first, including historical versions. */
   async editor(ownerId: string, eventId: string) {
