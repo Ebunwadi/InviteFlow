@@ -39,7 +39,8 @@ export function SessionForm({ initial, timezone, saving, onSave, onCancel }: {
       setFormError(error instanceof Error ? error.message : 'Invalid session times.');
     }
   };
-  const invalidTime = Boolean(startsAt && endsAt && new Date(endsAt) <= new Date(startsAt));
+  // ISO-shaped datetime-local values sort chronologically without using the device timezone.
+  const invalidTime = Boolean(startsAt && endsAt && endsAt <= startsAt);
 
   return (
     <form className="rounded-xl border border-[#dce6dc] bg-[#f8faf7] p-6 space-y-5" onSubmit={handleSubmit}>
