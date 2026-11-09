@@ -38,6 +38,17 @@ describe('AuthService', () => {
     expect(db.session.updateMany).not.toHaveBeenCalled();
   });
 
+  it('disallows protected API access after the absolute lifetime', async () => {
+    const db = { session: {
+      findUnique: jest.fn().mockResolvedValue({
+        createdAt: new Date(Date.now() - 31 * 86400000),
+        expiresAt: new Date(Date.now() + 86400000),
+        revokedAt: null, user,
+      }),
+    } } as unknown as PrismaService;
+    expect(await new AuthService(db).getUserByToken('a-valid-format-token')).toBeNull();
+  });
+
   it('refuses renewal after the 30-day absolute limit', async () => {
     const db = { session: {
       findUnique: jest.fn().mockResolvedValue({

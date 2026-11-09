@@ -58,7 +58,9 @@ export class AuthService {
       where: { tokenHash: hashSessionToken(token) },
       include: { user: true },
     });
-    if (!session || session.revokedAt || session.expiresAt <= new Date()) return null;
+    const now = Date.now();
+    if (!session || session.revokedAt || session.expiresAt.getTime() <= now ||
+        session.createdAt.getTime() + sessionAbsoluteMaxAge() <= now) return null;
     return this.toPublicUser(session.user);
   }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type SubmitEventHandler } from 'react';
+import { useEffect, useState, type SubmitEventHandler } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
@@ -16,6 +16,13 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    // A clear explanation is better than silently redirecting to login.
+    if (mode === 'login' && new URLSearchParams(window.location.search).get('reason') === 'session-expired') {
+      setError('Your session has expired. Please sign in again to continue.');
+    }
+  }, [mode]);
 
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
