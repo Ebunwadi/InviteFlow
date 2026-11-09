@@ -8,7 +8,7 @@ import { OrganiserShell } from '@/components/organiser-shell';
 import { EventForm } from '@/components/event-form';
 import { SessionForm } from '@/components/session-form';
 import { api } from '@/lib/api';
-import { eventDate } from '@/lib/events';
+import { eventDate, eventTypeLabel } from '@/lib/events';
 import type { EventDetail, EventSession, EventWrite, SessionWrite } from '@/lib/events';
 
 function EventWorkspace({ eventId }: { eventId: string }) {
@@ -76,7 +76,7 @@ function EventWorkspace({ eventId }: { eventId: string }) {
   return <div className="py-10 pb-24">
     <Link href="/dashboard" className="inline-flex gap-2 items-center text-sm text-[#637a6b] hover:underline"><ArrowLeft size={16}/> Back to dashboard</Link>
     <div className="flex flex-wrap items-start justify-between gap-4 mt-9">
-      <div><div className="eyebrow">{event.type.replace('_',' ')} · {event.status}</div><h1 className="font-serif text-4xl sm:text-5xl mt-3">{event.title}</h1><p className="text-[#708176] mt-3">{event.description || 'No description yet'} · {event.timezone}</p></div>
+      <div><div className="eyebrow">{eventTypeLabel(event)} · {event.status}</div><h1 className="font-serif text-4xl sm:text-5xl mt-3">{event.title}</h1><p className="text-[#708176] mt-3">{event.description || 'No description yet'} · {event.timezone}</p></div>
       <div className="flex flex-wrap gap-2">
         {isDraft && <button className="btn-secondary" type="button" onClick={()=>setEditingEvent(v=>!v)}><Edit3 size={15}/> {editingEvent ? 'Close editor' : 'Edit details'}</button>}
         {isDraft && <button className="btn-primary" type="button" disabled={busy || !event.sessions.length} onClick={()=>void publish()}>Publish event</button>}
@@ -90,7 +90,7 @@ function EventWorkspace({ eventId }: { eventId: string }) {
     <section className="mt-12">
       <div className="flex items-center justify-between gap-4 flex-wrap"><h2 className="font-serif text-3xl">Ceremonies and sessions</h2>{isDraft && !showNewSession && !editingSession && <button className="btn-secondary" onClick={()=>setShowNewSession(true)} type="button">+ Add session</button>}</div>
       <p className="text-[#758579] mt-2 mb-6">Manage distinct parts of the event, such as a ceremony and a reception. Times below use the event timezone.</p>
-      {(showNewSession || editingSession) && isDraft && <div className="mb-5"><SessionForm key={editingSession?.id ?? 'new'} initial={editingSession ?? undefined} saving={busy} onSave={saveSession} onCancel={()=>{setEditingSession(null);setShowNewSession(false);}}/></div>}
+      {(showNewSession || editingSession) && isDraft && <div className="mb-5"><SessionForm key={editingSession?.id ?? 'new'} initial={editingSession ?? undefined} timezone={event.timezone} saving={busy} onSave={saveSession} onCancel={()=>{setEditingSession(null);setShowNewSession(false);}}/></div>}
       {!event.sessions.length && <div className="panel p-8 text-[#758579]">No sessions yet. Add at least one before publishing.</div>}
       <div className="grid gap-4">{event.sessions.map(s => <article className="panel p-6" key={s.id}>
         <div className="flex justify-between gap-3 flex-wrap"><div className="flex items-center gap-3"><CalendarDays size={21} className="text-[#648777]"/><h3 className="font-serif text-2xl">{s.title}</h3></div>
