@@ -27,6 +27,42 @@ export function OrganiserShell({ children }: { children: (user: PublicUser) => R
     return () => { active = false; };
   }, [router]);
 
+  useEffect(() => {
+    if (!user) return;
+    const minimumRefreshGap = 15 * 60 * 1000;
+    let lastRefresh = Date.now();
+    let inFlight = false;
+    let mounted = true;
+
+    const renewOnActivity = async () => {
+      // Do not prolong sessions through background polling or inactive tabs.
+      if (!mounted || inFlight || document.visibilityState !== 'visible' ||
+          Date.now() - lastRefresh < minimumRefreshGap) return;
+      inFlight = true;
+      try {
+        await api<void>('/auth/refresh', { method: 'POST' });
+        if (mounted) lastRefresh = Date.now();
+      } catch (cause: unknown) {
+        if (mounted && cause instanceof ApiError && cause.status === 401) {
+          router.replace('/login?reason=session-expired');
+        }
+        // Other connectivity errors are retried on the next real interaction.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const onActivity = () => { void renewOnActivity(); };
+    document.addEventListener('pointerdown', onActivity, { passive: true });
+    document.addEventListener('keydown', onActivity);
+    window.addEventListener('focus', onActivity);
+    return () => {
+      mounted = false;
+      document.removeEventListener('pointerdown', onActivity);
+      document.removeEventListener('keydown', onActivity);
+      window.removeEventListener('focus', onActivity);
+    };
+  }, [user, router]);
+
   async function signOut() {
     try { await api<void>('/auth/logout', { method: 'POST' }); }
     finally { router.replace('/login'); router.refresh(); }

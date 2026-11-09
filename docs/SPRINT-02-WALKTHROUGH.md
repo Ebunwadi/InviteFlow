@@ -96,3 +96,19 @@ CI now starts a disposable PostgreSQL service, applies migrations, runs unit tes
 - A richer daylight-saving overlap resolver (currently users must select an unambiguous time)
 - Public URLs, search indexing and visibility; event publishing here is **internal status**, not a public share page
 - Comprehensive concurrent publishing and full HTTP E2E testing
+
+## Session renewal follow-up (Sprint 2)
+
+InviteFlow uses opaque, HttpOnly-cookie sessions backed by PostgreSQL—not access/refresh JWT pairs.
+
+- `POST /api/v1/auth/refresh` requires an existing valid session and extends its sliding expiry.
+- `SESSION_DAYS` (7 by default) is the *inactivity window*, extended when an organiser is actually active.
+- `SESSION_MAX_DAYS` (30 by default) is the absolute lifetime measured from initial login; it cannot be extended by refresh.
+- The organiser shell renews on keyboard/pointer interaction and window focus, throttled to at most once every 15 minutes per tab. There is **no background keep-alive polling**.
+- The API checks expiry, revocation, and the absolute lifetime on every refresh. Logout revokes the database session. The same opaque cookie is reissued; periodic credential rotation may be added with a safe multi-tab grace strategy during production hardening.
+- Existing sessions are compatible; no migration is required. Set `SESSION_MAX_DAYS=30` in the API environment if desired.
+- Unit tests cover extension, expiration and absolute expiry. CI verifies build and existing PostgreSQL integration.
+
+### Published event editing scope
+
+Editing published events is an accepted product requirement but intentionally **not implemented in Sprint 2**. Sprint 3 will introduce design publication versions and explicit change history; updates to an already published invitation must not silently invalidate what guests were sent. Published events remain read-only until that workflow is implemented.

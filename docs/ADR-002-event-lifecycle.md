@@ -20,3 +20,7 @@ InviteFlow needs weddings, birthdays and other event types, each with multiple s
 - The current browser form interprets `datetime-local` in the user's device timezone rather than the event timezone. Add explicit zone-aware local-time editing and DST checks before use across time zones.
 - Conditional writes prevent stale status transitions; concurrent session creation and publishing still need stronger transactional coordination before high traffic.
 - Session-level RSVP eligibility and capacity handling wait for Sprint 4–5.
+
+## Follow-up decision: published-event revisions (accepted for Sprint 3)
+
+An organiser must be able to modify a published event. Preserve the published version previously shared, record who changed which details, and expose the latest revision when invitations are refreshed. When guests exist, material changes to dates or venues should be flagged for guest notification rather than silently changing details. Sprint 2 deliberately retains read-only published events until this mechanism exists.

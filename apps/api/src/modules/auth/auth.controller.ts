@@ -38,6 +38,21 @@ export class AuthController {
     return { user: req.user };
   }
 
+  /**
+   * Renews a currently active opaque session without creating a JWT refresh token.
+   * The server enforces the idle expiry and absolute maximum.
+   */
+  @Post('refresh')
+  @UseGuards(SessionGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async refresh(@Req() req: RequestWithUser, @Res({ passthrough: true }) res: Response): Promise<void> {
+    const token: string | undefined = req.cookies?.[sessionCookieName()];
+    const expiresAt = await this.auth.refreshSession(token);
+    // Reissue the same HttpOnly cookie to keep browser and database expiry aligned.
+    const remainingMs = Math.max(1, expiresAt.getTime() - Date.now());
+    res.cookie(sessionCookieName(), token, { ...sessionCookieOptions(), maxAge: remainingMs });
+  }
+
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
