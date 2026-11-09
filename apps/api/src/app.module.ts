@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { EventsModule } from './modules/events/events.module';
 import { HealthController } from './modules/health/health.controller';
 
 @Module({
@@ -11,6 +12,7 @@ import { HealthController } from './modules/health/health.controller';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     DatabaseModule,
     AuthModule,
+    EventsModule,
   ],
   controllers: [HealthController],
 })

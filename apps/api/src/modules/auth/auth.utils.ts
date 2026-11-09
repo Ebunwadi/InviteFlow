@@ -19,6 +19,13 @@ export function sessionCookieName(): string {
     : 'inviteflow_session';
 }
 
+/** The server always requires re-authentication after this total lifetime. */
+export function sessionAbsoluteMaxAge(): number {
+  const candidate = Number(process.env.SESSION_MAX_DAYS ?? 30);
+  const days = Number.isInteger(candidate) && candidate >= 7 && candidate <= 90 ? candidate : 30;
+  return days * 24 * 60 * 60 * 1000;
+}
+
 export function sessionCookieOptions() {
   const rawDays = Number(process.env.SESSION_DAYS ?? 7);
   const days = Number.isFinite(rawDays) && rawDays >= 1 && rawDays <= 30 ? rawDays : 7;

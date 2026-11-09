@@ -8,13 +8,13 @@ import { api, AuthResponse } from '@/lib/api';
 
 type AuthMode = 'login' | 'register';
 
-export function AuthForm({ mode }: { mode: AuthMode }) {
+export function AuthForm({ mode, expired = false }: { mode: AuthMode; expired?: boolean }) {
   const router = useRouter();
   const isRegister = mode === 'register';
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(expired ? 'Your session has expired. Please sign in again to continue.' : '');
   const [busy, setBusy] = useState(false);
 
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {

@@ -4,7 +4,7 @@ import { Prisma, User } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import { createSessionToken, hashSessionToken, normaliseEmail, sessionCookieOptions } from './auth.utils';
+import { createSessionToken, hashSessionToken, normaliseEmail, sessionAbsoluteMaxAge, sessionCookieOptions } from './auth.utils';
 import { PublicUser } from './types';
 
 @Injectable()
@@ -17,12 +17,11 @@ export class AuthService {
 
   private async issueSession(user: User): Promise<{ user: PublicUser; token: string }> {
     const token = createSessionToken();
+    const now = Date.now();
+    // The idle window cannot extend beyond the session's absolute lifetime.
+    const expiresAt = new Date(now + Math.min(sessionCookieOptions().maxAge, sessionAbsoluteMaxAge()));
     await this.prisma.session.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashSessionToken(token),
-        expiresAt: new Date(Date.now() + sessionCookieOptions().maxAge),
-      },
+      data: { userId: user.id, tokenHash: hashSessionToken(token), expiresAt },
     });
     return { user: this.toPublicUser(user), token };
   }
@@ -59,8 +58,46 @@ export class AuthService {
       where: { tokenHash: hashSessionToken(token) },
       include: { user: true },
     });
-    if (!session || session.revokedAt || session.expiresAt <= new Date()) return null;
+    const now = Date.now();
+    if (!session || session.revokedAt || session.expiresAt.getTime() <= now ||
+        session.createdAt.getTime() + sessionAbsoluteMaxAge() <= now) return null;
     return this.toPublicUser(session.user);
+  }
+
+  /**
+   * Sliding expiry: renew only an already-valid, unrevoked opaque session.
+   * This never creates a second credential or extends past the absolute cap.
+   * The browser must make a deliberate authenticated refresh request.
+   */
+  async refreshSession(token: string | undefined): Promise<Date> {
+    if (!token || token.length > 256) throw new UnauthorizedException('Please sign in');
+    const now = new Date();
+    const tokenHash = hashSessionToken(token);
+    const session = await this.prisma.session.findUnique({ where: { tokenHash } });
+    if (!session || session.revokedAt || session.expiresAt <= now) {
+      throw new UnauthorizedException('Session expired. Please sign in again');
+    }
+    const absoluteExpiry = session.createdAt.getTime() + sessionAbsoluteMaxAge();
+    if (absoluteExpiry <= now.getTime()) {
+      throw new UnauthorizedException('Session lifetime reached. Please sign in again');
+    }
+    const proposedExpiry = new Date(Math.min(
+      now.getTime() + sessionCookieOptions().maxAge, absoluteExpiry,
+    ));
+    // A concurrent tab may already have extended the expiration further.
+    if (proposedExpiry > session.expiresAt) {
+      const updated = await this.prisma.session.updateMany({
+        where: {
+          id: session.id,
+          tokenHash,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { expiresAt: proposedExpiry },
+      });
+      if (!updated.count) throw new UnauthorizedException('Session no longer active');
+    }
+    return proposedExpiry > session.expiresAt ? proposedExpiry : session.expiresAt;
   }
 
   async logout(token: string | undefined): Promise<void> {

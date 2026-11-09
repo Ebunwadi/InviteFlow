@@ -10,6 +10,7 @@
     "experimentalDecorators": true,
     "outDir": "./dist",
     "rootDir": "./src",
+    "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo",
     "isolatedModules": true,
     "incremental": true,
     "strictPropertyInitialization": false,
