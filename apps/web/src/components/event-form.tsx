@@ -76,9 +76,9 @@ export function EventForm({ initial, saving, onSave }: Props) {
             <label className="label" htmlFor="custom-timezone">Enter an IANA timezone</label>
             <input id="custom-timezone" className="input" required maxLength={64}
               value={customTimezone} onChange={e => setCustomTimezone(e.target.value)}
-              placeholder="Australia/Sydney" />
+              placeholder="e.g. Africa/Johannesburg" />
           </div>}
-          <p className="mt-2 text-xs text-[#87948a]">Choose the timezone where your event takes place.</p>
+          <p className="mt-2 text-xs text-[#87948a]">Select the IANA timezone for your venue, or enter one manually in Area/City format (e.g. Africa/Lagos).</p>
         </div>
         <div><label className="label" htmlFor="event-deadline">RSVP deadline (optional)</label><input id="event-deadline" type="datetime-local" className="input" value={deadline} onChange={e=>setDeadline(e.target.value)}/></div>
         <div><label className="label" htmlFor="event-capacity">Overall guest capacity (optional)</label><input id="event-capacity" type="number" min={1} step={1} className="input" value={capacity} onChange={e=>setCapacity(e.target.value)} placeholder="No limit"/></div>

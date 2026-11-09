@@ -49,10 +49,10 @@ export function SessionForm({ initial, timezone, saving, onSave, onCancel }: {
       <div className="grid sm:grid-cols-2 gap-4">
         <div><label className="label" htmlFor="session-start">Starts ({timezone})</label><input id="session-start" type="datetime-local" className="input" required value={startsAt} onChange={e=>setStartsAt(e.target.value)}/></div>
         <div><label className="label" htmlFor="session-end">Ends (optional)</label><input id="session-end" type="datetime-local" className="input" value={endsAt} onChange={e=>setEndsAt(e.target.value)}/></div>
-        <div><label className="label" htmlFor="venue-name">Venue (optional)</label><input id="venue-name" className="input" maxLength={160} value={venueName} onChange={e=>setVenueName(e.target.value)}/></div>
+        <div><label className="label" htmlFor="venue-name">Venue name (optional)</label><input id="venue-name" className="input" maxLength={160} value={venueName} onChange={e=>setVenueName(e.target.value)} placeholder="e.g. The Grand Palm Hotel"/></div>
         <div><label className="label" htmlFor="session-capacity">Session capacity (optional)</label><input id="session-capacity" className="input" type="number" min={1} step={1} value={capacity} onChange={e=>setCapacity(e.target.value)}/></div>
       </div>
-      <div><label className="label" htmlFor="venue-address">Venue address (optional)</label><textarea id="venue-address" className="input min-h-20" maxLength={400} value={venueAddress} onChange={e=>setVenueAddress(e.target.value)}/></div>
+      <div><label className="label" htmlFor="venue-address">Venue address (optional)</label><textarea id="venue-address" className="input min-h-20" maxLength={400} value={venueAddress} onChange={e=>setVenueAddress(e.target.value)} placeholder="Street address, city, postcode, country"/></div>
       {invalidTime && <p role="alert" className="text-sm text-red-700">End time must be after start time.</p>}
       {formError && <p role="alert" className="text-sm text-red-700">{formError}</p>}
       <div className="flex gap-3 flex-wrap"><button type="submit" className="btn-primary" disabled={saving || invalidTime}>{saving ? 'Saving…' : initial ? 'Save session' : 'Add session'}</button>{onCancel && <button className="btn-secondary" type="button" onClick={onCancel}>Cancel</button>}</div>

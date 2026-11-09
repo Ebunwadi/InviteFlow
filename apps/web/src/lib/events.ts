@@ -57,14 +57,14 @@ export const EVENT_KIND_OPTIONS: Array<{ value: EventKind; label: string }> = [
   { value: 'OTHER', label: 'Other celebration' },
 ];
 
-/** A short list of popular IANA timezones; any valid zone can also be typed. */
+/** Show real IANA IDs in the dropdown so they match the required manual-entry format. */
 export const TIMEZONE_OPTIONS = [
-  { value: 'Europe/London', label: 'United Kingdom — London' },
-  { value: 'Africa/Lagos', label: 'Nigeria — Lagos' },
-  { value: 'Africa/Lusaka', label: 'Zambia — Lusaka' },
-  { value: 'America/New_York', label: 'USA — New York' },
-  { value: 'Asia/Dubai', label: 'UAE — Dubai' },
-  { value: 'Asia/Kolkata', label: 'India — Kolkata' },
+  { value: 'Europe/London', label: 'Europe/London' },
+  { value: 'Africa/Lagos', label: 'Africa/Lagos' },
+  { value: 'Africa/Lusaka', label: 'Africa/Lusaka' },
+  { value: 'America/New_York', label: 'America/New_York' },
+  { value: 'Asia/Dubai', label: 'Asia/Dubai' },
+  { value: 'Asia/Kolkata', label: 'Asia/Kolkata' },
 ];
 
 export function eventTypeLabel(event: Pick<EventSummary, 'type' | 'customType'>): string {
