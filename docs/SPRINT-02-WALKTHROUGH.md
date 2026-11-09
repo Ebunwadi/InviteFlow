@@ -32,7 +32,9 @@ DRAFT --publish (requires >= 1 session, valid RSVP deadline)--> PUBLISHED --arch
 * A published event can be archived, but archived events cannot be edited in this sprint.
 * Draft deletion cascades to that draft's sessions.
 * Timezones are validated using the Node runtime's IANA/ICU support. API timestamps **must include `Z` or an offset**, to avoid server-local ambiguity.
-* The browser's `datetime-local` form uses the **organiser's device timezone**, while the event timezone controls display. For events in a different timezone, a dedicated IANA-zone input/conversion UX is required before public release.
+* `datetime-local` values are now interpreted in the **selected event timezone**, rather than the organiser's device timezone. We use `Intl.DateTimeFormat` to convert to UTC before sending the API an explicit timestamp; DST gaps/overlaps are reported instead of silently picking the wrong instant.
+* The timezone field offers six popular IANA zones and an Other choice with a manual IANA zone input.
+* Choosing OTHER as a celebration type reveals a required custom type name, persisted as `events.custom_type`; existing OTHER drafts must supply one before updating.
 * RSVP deadline is optional, but if set, publishing rejects it when it is on or after the earliest session's start.
 * Capacity values must be positive integers. Enforcing capacity against actual RSVP attendees is Sprint 5.
 
@@ -91,6 +93,6 @@ CI now starts a disposable PostgreSQL service, applies migrations, runs unit tes
 - Invitation design templates and revisions (Sprint 3)
 - Guest parties and invitation links (Sprint 4)
 - RSVP/real capacity enforcement (Sprint 5)
-- Event-zone editing UX with DST disambiguation (pre-production)
+- A richer daylight-saving overlap resolver (currently users must select an unambiguous time)
 - Public URLs, search indexing and visibility; event publishing here is **internal status**, not a public share page
 - Comprehensive concurrent publishing and full HTTP E2E testing

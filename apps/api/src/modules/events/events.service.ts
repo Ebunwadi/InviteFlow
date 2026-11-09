@@ -56,7 +56,9 @@ export class EventsService {
     // If the category changes away from OTHER, clear any old custom description.
     // If a draft is already OTHER, a patch to an unrelated property keeps its label.
     const type = dto.type ?? event.type;
-    const proposedCustomType = dto.customType !== undefined ? dto.customType : event.customType;
+    const proposedCustomType = type === 'OTHER'
+      ? (dto.customType !== undefined ? dto.customType : event.customType)
+      : (dto.customType ?? null);
     const customType = this.normaliseCustomType(type, proposedCustomType);
     const data = {
       ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
