@@ -21,6 +21,8 @@ export interface EventSummary {
   type: EventKind;
   customType: string | null;
   status: EventStatus;
+  contentRevision: number;
+  designVersion: number;
   timezone: string;
   rsvpDeadline: string | null;
   capacity: number | null;
