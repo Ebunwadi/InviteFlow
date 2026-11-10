@@ -83,6 +83,13 @@ describe('InviteFlow design publication and event revisions', () => {
       templateKey: 'modern', headline: 'Closed',
       message: 'This event was archived and is read only.', accentColor: '#315c4a',
     })).rejects.toThrow(ConflictException);
+    // Restore without losing earlier invitation versions, then edit normally.
+    const restored = await events.restore(owner.id, event.id);
+    expect(restored.status).toBe('PUBLISHED');
+    expect((await designs.publications(owner.id, event.id)).map(v => v.version)).toEqual([2, 1]);
+    expect((await designs.editor(owner.id, event.id)).needsRepublish).toBe(true);
+    const updatedAgain = await events.update(owner.id, event.id, { title: 'Restored celebration' });
+    expect(updatedAgain.title).toBe('Restored celebration');
   });
 
   it('rolls back deleting the last published session', async () => {

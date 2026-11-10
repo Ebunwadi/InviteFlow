@@ -63,6 +63,13 @@ function EventWorkspace({ eventId }: { eventId: string }) {
     if (!window.confirm('Archive this event?')) return;
     await perform(async () => { await api(`/events/${eventId}/archive`, {method:'POST'}); }, 'Event archived');
   }
+  async function restore() {
+    if (!window.confirm('Restore this event to Published status? Its details and invitation history will be kept.')) return;
+    await perform(async () => {
+      await api(`/events/${eventId}/restore`, { method: 'POST' });
+    }, 'Event restored. Review its details and republish the invitation if needed.');
+  }
+
   async function removeEvent() {
     if (!window.confirm('Permanently delete this draft event and all its sessions?')) return;
     setBusy(true);setError('');
@@ -83,13 +90,14 @@ function EventWorkspace({ eventId }: { eventId: string }) {
         <Link href={`/dashboard/events/${eventId}/design`} className="btn-secondary">Design invitation</Link>
         {isDraft && <button className="btn-primary" type="button" disabled={busy || !event.sessions.length} onClick={()=>void publish()}>Publish event</button>}
         {event.status === 'PUBLISHED' && <button className="btn-secondary" type="button" disabled={busy} onClick={()=>void archive()}>Archive</button>}
+        {event.status === 'ARCHIVED' && <button className="btn-primary" type="button" disabled={busy} onClick={()=>void restore()}>Restore event</button>}
       </div>
     </div>
     {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
     {notice && <p role="status" className="mt-5 rounded-lg bg-green-50 p-4 text-green-900">{notice}</p>}
     {editingEvent && isEditable && <div className="mt-7"><EventForm key={event.id} initial={event} saving={busy} onSave={updateEvent}/></div>}
     {event.status === 'PUBLISHED' && <div className="panel p-5 mt-6 text-sm text-[#667b6d]">Published event details can be edited. Every change is recorded; republish the invitation design to update the latest invitation version. Guest notifications arrive in a later sprint.</div>}
-    {event.status === 'ARCHIVED' && <div className="panel p-5 mt-6 text-sm text-[#667b6d]">This event is archived and read-only.</div>}
+    {event.status === 'ARCHIVED' && <div className="panel p-5 mt-6 text-sm text-[#667b6d]">This event is archived and read-only. You can restore it to Published to make changes. Invitation versions and event history are preserved.</div>}
     <section className="mt-12">
       <div className="flex items-center justify-between gap-4 flex-wrap"><h2 className="font-serif text-3xl">Ceremonies and sessions</h2>{isEditable && !showNewSession && !editingSession && <button className="btn-secondary" onClick={()=>setShowNewSession(true)} type="button">+ Add session</button>}</div>
       <p className="text-[#758579] mt-2 mb-6">Manage distinct parts of the event, such as a ceremony and a reception. Times below use the event timezone. Published changes are recorded as revisions.</p>

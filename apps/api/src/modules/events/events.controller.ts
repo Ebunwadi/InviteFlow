@@ -48,6 +48,11 @@ export class EventsController {
     return this.events.archive(req.user.id, eventId);
   }
 
+  @Post(':eventId/restore')
+  restore(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
+    return this.events.restore(req.user.id, eventId);
+  }
+
   @Delete(':eventId')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {

@@ -85,3 +85,11 @@ tests, and production builds. Verify browser flows locally as well.
 - Delivery and notification of material changes: email/worker sprint.
 - Advanced editor features such as reordering blocks, font uploads, animations beyond
   the envelope preview, design undo/redo and multi-user collaborators.
+
+## Sprint 3 follow-up: saving designs, authentication and restore
+
+- The draft-save request now explicitly sends **only** the four fields permitted by `SaveDesignDto` (`templateKey`, `headline`, `message`, `accentColor`). The editor API projects the same four editable fields plus a separate `isSaved` boolean, so database metadata like `eventId`, `id`, and timestamps never enter editable form state.
+- `DesignsModule` imports `AuthModule` because its `SessionGuard` is exported from that module and requires `AuthService`. A Nest testing-module test verifies guard dependency injection, and validation tests reproduce the previously reported `property eventId should not exist` error.
+- `POST /api/v1/events/:eventId/restore` returns an archived event to `PUBLISHED`, with owner checks and a serializable transaction. Archive and restore both generate revision records (`event.archived` and `event.restored`).
+- The event details screen provides **Restore event** for archived events. Published invitation snapshots and event sessions remain intact; prior versions never get overwritten. After restoring, review and republish the invitation if you want to publish an updated snapshot.
+- Invalid state transitions are rejected: only published events can be archived, only archived events can be restored, and archived events remain read-only until restored.

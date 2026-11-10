@@ -104,12 +104,29 @@ export class EventsService {
     });
   }
 
+  /** Archiving suspends editing without deleting designs or publication history. */
   async archive(ownerId: string, eventId: string) {
-    await this.one(ownerId, eventId);
-    const updated = await this.db.event.updateMany({
-      where: { id: eventId, ownerId, status: 'PUBLISHED' }, data: { status: 'ARCHIVED' },
+    const event = await this.one(ownerId, eventId);
+    if (event.status !== 'PUBLISHED') throw new ConflictException('Only published events can be archived');
+    await this.mutatePublished(ownerId, eventId, 'event.archived', async tx => {
+      const updated = await tx.event.updateMany({
+        where: { id: eventId, ownerId, status: 'PUBLISHED' }, data: { status: 'ARCHIVED' },
+      });
+      if (!updated.count) throw new ConflictException('Event changed; refresh and retry');
     });
-    if (!updated.count) throw new ConflictException('Only published events can be archived');
+    return this.one(ownerId, eventId);
+  }
+
+  /** Restoring a previously published event keeps its sessions, versions and history. */
+  async restore(ownerId: string, eventId: string) {
+    const event = await this.one(ownerId, eventId);
+    if (event.status !== 'ARCHIVED') throw new ConflictException('Only archived events can be restored');
+    await this.mutatePublished(ownerId, eventId, 'event.restored', async tx => {
+      const updated = await tx.event.updateMany({
+        where: { id: eventId, ownerId, status: 'ARCHIVED' }, data: { status: 'PUBLISHED' },
+      });
+      if (!updated.count) throw new ConflictException('Event changed; refresh and retry');
+    }, 'ARCHIVED');
     return this.one(ownerId, eventId);
   }
 
@@ -216,14 +233,15 @@ export class EventsService {
   private async mutatePublished<T>(
     ownerId: string, eventId: string, action: string,
     mutation: (tx: Prisma.TransactionClient) => Promise<T>,
+    expectedStatus: 'PUBLISHED' | 'ARCHIVED' = 'PUBLISHED',
   ): Promise<T> {
     try {
       return await this.db.$transaction(async tx => {
-        const existing = await tx.event.findFirst({ where: { id: eventId, ownerId, status: 'PUBLISHED' } });
-        if (!existing) throw new ConflictException('Only active published events can be revised');
+        const existing = await tx.event.findFirst({ where: { id: eventId, ownerId, status: expectedStatus } });
+        if (!existing) throw new ConflictException('Event status changed; refresh and retry');
         // Optimistic revision predicate prevents competing updates from losing history.
         const bumped = await tx.event.updateMany({
-          where: { id: eventId, ownerId, status: 'PUBLISHED', contentRevision: existing.contentRevision },
+          where: { id: eventId, ownerId, status: expectedStatus, contentRevision: existing.contentRevision },
           data: { contentRevision: { increment: 1 } },
         });
         if (!bumped.count) throw new ConflictException('Event changed; refresh and retry');
@@ -239,6 +257,7 @@ export class EventsService {
         }
         // Snapshot contains only event/session data, never authentication credentials.
         const snapshot = {
+          status: updated.status,
           title: updated.title, description: updated.description, type: updated.type,
           customType: updated.customType, timezone: updated.timezone,
           rsvpDeadline: updated.rsvpDeadline?.toISOString() ?? null,

@@ -47,3 +47,12 @@
 - Guest notification delivery is deferred to the messaging sprint, so republishing
   clearly requires deliberate action rather than silently notifying anyone.
 - Event revision history includes the latest state, not a field-by-field diff.
+
+## Reversible archival (Sprint 3 follow-up)
+
+Archiving an event is **reversible**. The organiser can restore an archived event to
+`PUBLISHED` without deleting its design, sessions, prior published invitation snapshots,
+or original `publishedAt` timestamp. Both state transitions are recorded as append-only
+revisions within transactions, incrementing `contentRevision`. After restoration,
+republishing the latest invitation is an explicit decision; older snapshots never change.
+Archived events cannot be modified while archived, and other organisers cannot restore them.
