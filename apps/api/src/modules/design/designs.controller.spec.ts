@@ -1,5 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { DatabaseModule } from '../../database/database.module';
 import { PrismaService } from '../../database/prisma.service';
 import { DesignsModule } from './designs.module';
@@ -27,13 +28,15 @@ describe('Invitation design request validation and dependency wiring', () => {
   it('rejects database metadata such as eventId in a strict SaveDesignDto', async () => {
     await expect(pipe.transform({ ...payload, eventId: 'should-not-be-sent' }, {
       type: 'body', metatype: SaveDesignDto,
-    })).rejects.toThrow('property eventId should not exist');
+    })).rejects.toMatchObject({
+      response: { message: expect.arrayContaining(['property eventId should not exist']) },
+    });
   });
 
   it('resolves SessionGuard dependencies in the DesignsModule', async () => {
     // Compilation instantiates controller guards, catching missing module imports.
     const appModule = await Test.createTestingModule({
-      imports: [DatabaseModule, DesignsModule],
+      imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]), DatabaseModule, DesignsModule],
     }).overrideProvider(PrismaService).useValue({}).compile();
     try {
       expect(appModule.get(DesignsController)).toBeDefined();
