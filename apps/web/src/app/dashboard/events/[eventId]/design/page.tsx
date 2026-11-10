@@ -19,6 +19,8 @@ function Designer({ eventId }: { eventId: string }) {
   const [versions, setVersions] = useState<DesignPublication[]>([]);
   const [revisions, setRevisions] = useState<EventRevision[]>([]);
   const [previewVersion, setPreviewVersion] = useState<DesignPublication | null>(null);
+  // Incrementing also handles clicking Preview repeatedly on the same version.
+  const [previewScrollRequest, setPreviewScrollRequest] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [hasSavedDesign, setHasSavedDesign] = useState(false);
   const [needsRepublish, setNeedsRepublish] = useState(false);
@@ -51,17 +53,25 @@ function Designer({ eventId }: { eventId: string }) {
     setDirty(true); setPreviewVersion(null); setNotice('');
   }
 
-  /** Selecting a historical publication should bring its preview into view. */
+  /** Queue scrolling until React has committed the selected historical version. */
   function viewPublishedVersion(version: DesignPublication) {
     setPreviewVersion(version);
-    // Respect reduced-motion preferences rather than forcing smooth scrolling.
+    setPreviewScrollRequest(request => request + 1);
+  }
+
+  useEffect(() => {
+    if (!previewScrollRequest) return;
+    // Scroll the non-sticky panel wrapper, not its sticky child. Sticky positioning
+    // changes an element's onscreen position and can defeat scrollIntoView().
+    const target = previewRef.current;
+    if (!target) return;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    previewRef.current?.focus({ preventScroll: true });
-    previewRef.current?.scrollIntoView({
+    target.scrollIntoView({
       behavior: reducedMotion ? 'auto' : 'smooth',
       block: 'start',
     });
-  }
+    target.focus({ preventScroll: true });
+  }, [previewScrollRequest]);
 
   async function save() {
     if (!design) return;
@@ -188,7 +198,8 @@ function Designer({ eventId }: { eventId: string }) {
         </fieldset>
         <p className="text-xs leading-6 text-[#748579]">The editor only accepts structured text and colours. Public HTML uploads and arbitrary styling are not supported.</p>
       </section>
-      <div ref={previewRef} tabIndex={-1} className="lg:sticky lg:top-6 space-y-4 scroll-mt-6">
+      <div ref={previewRef} id="invitation-preview" tabIndex={-1} className="scroll-mt-8">
+        <div className="lg:sticky lg:top-6 space-y-4">
         {historical && <div className="rounded-xl bg-[#edf1ec] px-4 py-3 text-sm flex items-center justify-between gap-2">
           <span>Viewing saved version {previewVersion?.version} (read-only)</span>
           <button type="button" className="font-semibold underline" onClick={() => setPreviewVersion(null)}>Back to live draft</button>
@@ -196,6 +207,7 @@ function Designer({ eventId }: { eventId: string }) {
         <InvitationPreview key={previewVersion?.id ?? 'working-design'}
           event={previewEvent} sessions={previewSessions} design={previewDesign}/>
         <p className="text-center text-sm text-[#829086]">Responsive invitation preview · for organisers only</p>
+        </div>
       </div>
     </div>
     <div className="grid md:grid-cols-2 gap-6 mt-12">
