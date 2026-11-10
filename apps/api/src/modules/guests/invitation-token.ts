@@ -19,7 +19,7 @@ function signature(id: string, nonce: string): string {
 }
 
 /** Create a bearer token from a random invitation ID, nonce and server-only secret. */
-export function createInvitationCredential(id = randomUUID()) {
+export function createInvitationCredential(id: string = randomUUID()) {
   const nonce = randomBytes(24).toString('base64url');
   const token = id + '.' + signature(id, nonce);
   return { id, nonce, tokenHash: hashInvitationToken(token), token };
