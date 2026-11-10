@@ -28,3 +28,7 @@
 - CSV supports a standard quoted format, up to 64 KiB / 200 rows / 100 parties. Required header: `party,guest,seats,phone,email`. Repeating a party label groups named guests.
 - Session eligibility is currently resolved against the stored publication snapshot and the party's current eligibility. Sprint 5 should address how to preserve/communicate eligibility changes after invitations are shared.
 - Bearer URLs remain in browser history; the Next.js and API responses reduce but cannot eliminate that inherent exposure. Production operations must avoid logging secret URLs.
+
+## Cascade deletion policy
+
+Deleting an event (currently allowed only while DRAFT) must not become impossible because of a dangling invitation→publication reference. The foreign key from `Invitation.publicationId` therefore cascades when its parent publication is deleted. Direct deletion of a published event/publication is **not exposed** through public or organiser APIs; historical versions remain intact during ordinary edits, archival and restoration.

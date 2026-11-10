@@ -206,7 +206,7 @@ model Invitation {
   issuedAt      DateTime @default(now()) @map("issued_at") @db.Timestamptz(6)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   party         GuestParty @relation(fields: [partyId], references: [id], onDelete: Cascade)
-  publication   DesignPublication @relation(fields: [publicationId], references: [id], onDelete: Restrict)
+  publication   DesignPublication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
 
   @@index([publicationId])
   @@map("invitations")

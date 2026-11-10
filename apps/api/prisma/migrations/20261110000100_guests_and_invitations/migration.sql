@@ -56,4 +56,4 @@ CREATE INDEX "invitations_publication_id_idx" ON "invitations"("publication_id")
 ALTER TABLE "invitations" ADD CONSTRAINT "invitations_party_id_fkey"
   FOREIGN KEY ("party_id") REFERENCES "guest_parties"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "invitations" ADD CONSTRAINT "invitations_publication_id_fkey"
-  FOREIGN KEY ("publication_id") REFERENCES "design_publications"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+  FOREIGN KEY ("publication_id") REFERENCES "design_publications"("id") ON DELETE CASCADE ON UPDATE CASCADE;
