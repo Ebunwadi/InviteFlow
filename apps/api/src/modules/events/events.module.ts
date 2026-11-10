@@ -7,5 +7,6 @@ import { EventsService } from './events.service';
   imports: [AuthModule],
   controllers: [EventsController],
   providers: [EventsService],
+  exports: [EventsService],
 })
 export class EventsModule {}

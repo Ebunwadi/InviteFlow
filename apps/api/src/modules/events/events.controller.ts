@@ -33,6 +33,11 @@ export class EventsController {
     return this.events.update(req.user.id, eventId, dto);
   }
 
+  @Get(':eventId/revisions')
+  revisions(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
+    return this.events.revisions(req.user.id, eventId);
+  }
+
   @Post(':eventId/publish')
   publish(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
     return this.events.publish(req.user.id, eventId);
@@ -41,6 +46,11 @@ export class EventsController {
   @Post(':eventId/archive')
   archive(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
     return this.events.archive(req.user.id, eventId);
+  }
+
+  @Post(':eventId/restore')
+  restore(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
+    return this.events.restore(req.user.id, eventId);
   }
 
   @Delete(':eventId')

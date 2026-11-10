@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { EventsModule } from './modules/events/events.module';
+import { DesignsModule } from './modules/design/designs.module';
 import { HealthController } from './modules/health/health.controller';
 
 @Module({
@@ -13,6 +14,7 @@ import { HealthController } from './modules/health/health.controller';
     DatabaseModule,
     AuthModule,
     EventsModule,
+    DesignsModule,
   ],
   controllers: [HealthController],
 })

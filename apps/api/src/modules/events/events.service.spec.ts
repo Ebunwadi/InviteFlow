@@ -58,8 +58,8 @@ describe('EventsService', () => {
     }));
   });
 
-  it('blocks updates after publication', async () => {
-    const db = { event: { findFirst: jest.fn().mockResolvedValue({ ...draft, status: 'PUBLISHED' }) } } as unknown as PrismaService;
+  it('blocks updates to archived events', async () => {
+    const db = { event: { findFirst: jest.fn().mockResolvedValue({ ...draft, status: 'ARCHIVED' }) } } as unknown as PrismaService;
     await expect(new EventsService(db).update('owner-1', 'event-1', { title: 'Changed' })).rejects.toThrow(ConflictException);
   });
 

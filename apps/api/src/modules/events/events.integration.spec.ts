@@ -42,5 +42,14 @@ describe('EventsService PostgreSQL integration', () => {
     expect(published.sessions).toHaveLength(1);
     const archived = await events.archive(owner.id, event.id);
     expect(archived.status).toBe('ARCHIVED');
+    await expect(events.restore(stranger.id, event.id)).rejects.toThrow(NotFoundException);
+    const restored = await events.restore(owner.id, event.id);
+    expect(restored.status).toBe('PUBLISHED');
+    expect(restored.sessions).toHaveLength(1);
+    expect((await events.revisions(owner.id, event.id)).map(item => item.action))
+      .toEqual(['event.restored', 'event.archived']);
+    // Restoring a published event does not reset its original publication timestamp.
+    expect(restored.publishedAt).toEqual(published.publishedAt);
+    await expect(events.restore(owner.id, event.id)).rejects.toThrow();
   });
 });

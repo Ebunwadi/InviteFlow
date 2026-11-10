@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import type { CreateEventDto } from './dto/create-event.dto';
 import type { UpdateEventDto } from './dto/update-event.dto';
@@ -50,7 +51,7 @@ export class EventsService {
 
   async update(ownerId: string, eventId: string, dto: UpdateEventDto) {
     const event = await this.one(ownerId, eventId);
-    this.assertDraft(event.status);
+    this.assertEditable(event.status);
     if (dto.timezone !== undefined) assertTimeZone(dto.timezone);
     if (dto.title !== undefined && dto.title.trim().length < 3) throw new BadRequestException('Event title must be at least 3 characters');
     // If the category changes away from OTHER, clear any old custom description.
@@ -69,6 +70,11 @@ export class EventsService {
       ...(dto.rsvpDeadline !== undefined ? { rsvpDeadline: dto.rsvpDeadline ? instant(dto.rsvpDeadline) : null } : {}),
       ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
     };
+    if (event.status === 'PUBLISHED') {
+      await this.mutatePublished(ownerId, eventId, 'event.updated', async (tx) =>
+        tx.event.updateMany({ where: { id: eventId, ownerId, status: 'PUBLISHED' }, data }));
+      return this.one(ownerId, eventId);
+    }
     const result = await this.db.event.updateMany({ where: { id: eventId, ownerId, status: 'DRAFT' }, data });
     if (!result.count) throw new ConflictException('Event changed; refresh and retry');
     return this.one(ownerId, eventId);
@@ -98,12 +104,29 @@ export class EventsService {
     });
   }
 
+  /** Archiving suspends editing without deleting designs or publication history. */
   async archive(ownerId: string, eventId: string) {
-    await this.one(ownerId, eventId);
-    const updated = await this.db.event.updateMany({
-      where: { id: eventId, ownerId, status: 'PUBLISHED' }, data: { status: 'ARCHIVED' },
+    const event = await this.one(ownerId, eventId);
+    if (event.status !== 'PUBLISHED') throw new ConflictException('Only published events can be archived');
+    await this.mutatePublished(ownerId, eventId, 'event.archived', async tx => {
+      const updated = await tx.event.updateMany({
+        where: { id: eventId, ownerId, status: 'PUBLISHED' }, data: { status: 'ARCHIVED' },
+      });
+      if (!updated.count) throw new ConflictException('Event changed; refresh and retry');
     });
-    if (!updated.count) throw new ConflictException('Only published events can be archived');
+    return this.one(ownerId, eventId);
+  }
+
+  /** Restoring a previously published event keeps its sessions, versions and history. */
+  async restore(ownerId: string, eventId: string) {
+    const event = await this.one(ownerId, eventId);
+    if (event.status !== 'ARCHIVED') throw new ConflictException('Only archived events can be restored');
+    await this.mutatePublished(ownerId, eventId, 'event.restored', async tx => {
+      const updated = await tx.event.updateMany({
+        where: { id: eventId, ownerId, status: 'ARCHIVED' }, data: { status: 'PUBLISHED' },
+      });
+      if (!updated.count) throw new ConflictException('Event changed; refresh and retry');
+    }, 'ARCHIVED');
     return this.one(ownerId, eventId);
   }
 
@@ -115,41 +138,53 @@ export class EventsService {
 
   async createSession(ownerId: string, eventId: string, dto: CreateSessionDto) {
     const event = await this.one(ownerId, eventId);
-    this.assertDraft(event.status);
+    this.assertEditable(event.status);
     if (dto.title.trim().length < 2) throw new BadRequestException('Session title must be at least 2 characters');
     const startsAt = instant(dto.startsAt);
     const endsAt = dto.endsAt ? instant(dto.endsAt) : null;
     validateWindow(startsAt, endsAt);
-    return this.db.eventSession.create({
-      data: {
-        eventId, title: dto.title.trim(), startsAt, endsAt,
-        venueName: dto.venueName?.trim() ?? null,
-        venueAddress: dto.venueAddress?.trim() ?? null,
-        capacity: dto.capacity ?? null,
-      },
-    });
+    const data = {
+      eventId, title: dto.title.trim(), startsAt, endsAt,
+      venueName: dto.venueName?.trim() ?? null,
+      venueAddress: dto.venueAddress?.trim() ?? null,
+      capacity: dto.capacity ?? null,
+    };
+    if (event.status === 'PUBLISHED') {
+      return this.mutatePublished(ownerId, eventId, 'session.created', tx => tx.eventSession.create({ data }));
+    }
+    return this.db.eventSession.create({ data });
   }
 
   async updateSession(ownerId: string, eventId: string, sessionId: string, dto: UpdateSessionDto) {
     const event = await this.one(ownerId, eventId);
-    this.assertDraft(event.status);
+    this.assertEditable(event.status);
     const old = await this.db.eventSession.findFirst({ where: { id: sessionId, eventId } });
     if (!old) throw new NotFoundException('Session not found');
     if (dto.title !== undefined && dto.title.trim().length < 2) throw new BadRequestException('Session title must be at least 2 characters');
     const startsAt = dto.startsAt === undefined ? old.startsAt : instant(dto.startsAt);
     const endsAt = dto.endsAt === undefined ? old.endsAt : dto.endsAt ? instant(dto.endsAt) : null;
     validateWindow(startsAt, endsAt);
-    // Relationship filter re-checks ownership and DRAFT at the write boundary.
+    const data = {
+      ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+      ...(dto.startsAt !== undefined ? { startsAt } : {}),
+      ...(dto.endsAt !== undefined ? { endsAt } : {}),
+      ...(dto.venueName !== undefined ? { venueName: dto.venueName?.trim() ?? null } : {}),
+      ...(dto.venueAddress !== undefined ? { venueAddress: dto.venueAddress?.trim() ?? null } : {}),
+      ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
+    };
+    if (event.status === 'PUBLISHED') {
+      return this.mutatePublished(ownerId, eventId, 'session.updated', async tx => {
+        const updated = await tx.eventSession.updateMany({
+          where: { id: sessionId, eventId, event: { ownerId, status: 'PUBLISHED' } },
+          data,
+        });
+        if (!updated.count) throw new NotFoundException('Session not found');
+        return tx.eventSession.findFirstOrThrow({ where: { id: sessionId, eventId } });
+      });
+    }
+    // Relationship predicate rechecks owner and lifecycle at the write boundary.
     const result = await this.db.eventSession.updateMany({
-      where: { id: sessionId, eventId, event: { ownerId, status: 'DRAFT' } },
-      data: {
-        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
-        ...(dto.startsAt !== undefined ? { startsAt } : {}),
-        ...(dto.endsAt !== undefined ? { endsAt } : {}),
-        ...(dto.venueName !== undefined ? { venueName: dto.venueName?.trim() ?? null } : {}),
-        ...(dto.venueAddress !== undefined ? { venueAddress: dto.venueAddress?.trim() ?? null } : {}),
-        ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
-      },
+      where: { id: sessionId, eventId, event: { ownerId, status: 'DRAFT' } }, data,
     });
     if (!result.count) throw new ConflictException('Event changed; refresh and retry');
     return this.db.eventSession.findFirstOrThrow({ where: { id: sessionId, eventId } });
@@ -157,7 +192,16 @@ export class EventsService {
 
   async removeSession(ownerId: string, eventId: string, sessionId: string): Promise<void> {
     const event = await this.one(ownerId, eventId);
-    this.assertDraft(event.status);
+    this.assertEditable(event.status);
+    if (event.status === 'PUBLISHED') {
+      await this.mutatePublished(ownerId, eventId, 'session.deleted', async tx => {
+        const result = await tx.eventSession.deleteMany({
+          where: { id: sessionId, eventId, event: { ownerId, status: 'PUBLISHED' } },
+        });
+        if (!result.count) throw new NotFoundException('Session not found');
+      });
+      return;
+    }
     const result = await this.db.eventSession.deleteMany({
       where: { id: sessionId, eventId, event: { ownerId, status: 'DRAFT' } },
     });
@@ -177,7 +221,74 @@ export class EventsService {
     return null;
   }
 
+  async revisions(ownerId: string, eventId: string) {
+    await this.one(ownerId, eventId);
+    return this.db.eventRevision.findMany({ where: { eventId }, orderBy: { revision: 'desc' } });
+  }
+
+  /**
+   * Every published-event edit is transactional and leaves a durable revision.
+   * A failed validation rolls back the change, avoiding silent guest-visible drift.
+   */
+  private async mutatePublished<T>(
+    ownerId: string, eventId: string, action: string,
+    mutation: (tx: Prisma.TransactionClient) => Promise<T>,
+    expectedStatus: 'PUBLISHED' | 'ARCHIVED' = 'PUBLISHED',
+  ): Promise<T> {
+    try {
+      return await this.db.$transaction(async tx => {
+        const existing = await tx.event.findFirst({ where: { id: eventId, ownerId, status: expectedStatus } });
+        if (!existing) throw new ConflictException('Event status changed; refresh and retry');
+        // Optimistic revision predicate prevents competing updates from losing history.
+        const bumped = await tx.event.updateMany({
+          where: { id: eventId, ownerId, status: expectedStatus, contentRevision: existing.contentRevision },
+          data: { contentRevision: { increment: 1 } },
+        });
+        if (!bumped.count) throw new ConflictException('Event changed; refresh and retry');
+        const result = await mutation(tx);
+        const updated = await tx.event.findUniqueOrThrow({
+          where: { id: eventId }, include: { sessions: { orderBy: { startsAt: 'asc' } } },
+        });
+        if (!updated.sessions.length) {
+          throw new BadRequestException('A published event must keep at least one session');
+        }
+        if (updated.rsvpDeadline && updated.rsvpDeadline >= updated.sessions[0].startsAt) {
+          throw new BadRequestException('RSVP deadline must precede the first session');
+        }
+        // Snapshot contains only event/session data, never authentication credentials.
+        const snapshot = {
+          status: updated.status,
+          title: updated.title, description: updated.description, type: updated.type,
+          customType: updated.customType, timezone: updated.timezone,
+          rsvpDeadline: updated.rsvpDeadline?.toISOString() ?? null,
+          capacity: updated.capacity,
+          sessions: updated.sessions.map(s => ({
+            id: s.id, title: s.title, startsAt: s.startsAt.toISOString(),
+            endsAt: s.endsAt?.toISOString() ?? null, venueName: s.venueName,
+            venueAddress: s.venueAddress, capacity: s.capacity,
+          })),
+        };
+        await tx.eventRevision.create({
+          data: {
+            eventId, revision: updated.contentRevision, action, actorId: ownerId,
+            snapshot: snapshot as Prisma.InputJsonValue,
+          },
+        });
+        return result;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Concurrent edit detected; refresh and retry');
+      }
+      throw error;
+    }
+  }
+
+  private assertEditable(status: string) {
+    if (status === 'ARCHIVED') throw new ConflictException('Archived events cannot be edited');
+  }
+
   private assertDraft(status: string) {
-    if (status !== 'DRAFT') throw new ConflictException('Only draft events can be edited');
+    if (status !== 'DRAFT') throw new ConflictException('Only draft events can be published');
   }
 }
