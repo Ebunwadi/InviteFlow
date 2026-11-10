@@ -198,7 +198,7 @@ function Designer({ eventId }: { eventId: string }) {
         </fieldset>
         <p className="text-xs leading-6 text-[#748579]">The editor only accepts structured text and colours. Public HTML uploads and arbitrary styling are not supported.</p>
       </section>
-      <div ref={previewRef} id="invitation-preview" tabIndex={-1} className="scroll-mt-8">
+      <div ref={previewRef} id="invitation-preview" tabIndex={-1} className="scroll-mt-8 lg:self-stretch">
         <div className="lg:sticky lg:top-6 space-y-4">
         {historical && <div className="rounded-xl bg-[#edf1ec] px-4 py-3 text-sm flex items-center justify-between gap-2">
           <span>Viewing saved version {previewVersion?.version} (read-only)</span>
