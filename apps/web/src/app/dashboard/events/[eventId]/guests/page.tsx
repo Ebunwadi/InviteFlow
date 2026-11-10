@@ -67,13 +67,16 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
   }
 
   async function importCsv() {
-    await perform(async () => {
-      const summary = await api<{ importedParties: number; importedGuests: number }>(
-        `/events/${eventId}/guest-parties/import`, { method: 'POST', body: JSON.stringify({ csv }) },
-      );
-      setCsvOpen(false);
-      setNotice(`Imported ${summary.importedParties} parties and ${summary.importedGuests} guests.`);
-    }, 'CSV imported successfully.');
+    try {
+      let imported = { importedParties: 0, importedGuests: 0 };
+      await perform(async () => {
+        imported = await api<{ importedParties: number; importedGuests: number }>(
+          `/events/${eventId}/guest-parties/import`, { method: 'POST', body: JSON.stringify({ csv }) },
+        );
+        setCsvOpen(false);
+      }, 'CSV imported successfully.');
+      setNotice(`Imported ${imported.importedParties} parties and ${imported.importedGuests} guests.`);
+    } catch { /* The request error is displayed by perform(). */ }
   }
 
   async function issueLink(party: GuestParty) {

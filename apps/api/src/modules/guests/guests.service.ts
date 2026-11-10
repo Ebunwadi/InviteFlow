@@ -2,7 +2,6 @@ import {
   BadRequestException, ConflictException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
-import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import type { CreateGuestPartyDto, UpdateGuestPartyDto } from './dto/guest-party.dto';
