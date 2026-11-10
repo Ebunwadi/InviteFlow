@@ -7,6 +7,7 @@ export type InvitationDraft = {
 };
 export interface DesignEditorResponse {
   design: InvitationDraft;
+  isSaved: boolean;
   latestPublication: DesignPublication | null;
   needsRepublish: boolean;
 }

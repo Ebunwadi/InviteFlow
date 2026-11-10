@@ -27,14 +27,22 @@ export class DesignsService {
       this.db.invitationDesign.findUnique({ where: { eventId } }),
       this.db.designPublication.findFirst({ where: { eventId }, orderBy: { version: 'desc' } }),
     ]);
+    // Return only editable fields. The database model also contains id, eventId
+    // and timestamps, which the strict SaveDesignDto correctly rejects on PUT.
+    const editableDesign = design
+      ? {
+          templateKey: design.templateKey, headline: design.headline,
+          message: design.message, accentColor: design.accentColor,
+        }
+      : {
+          templateKey: 'botanical',
+          headline: event.title,
+          message: event.description || 'We would be delighted to celebrate with you.',
+          accentColor: '#315c4a',
+        };
     return {
-      design: design ?? {
-        eventId,
-        templateKey: 'botanical',
-        headline: event.title,
-        message: event.description || 'We would be delighted to celebrate with you.',
-        accentColor: '#315c4a',
-      },
+      design: editableDesign,
+      isSaved: !!design,
       latestPublication: latest,
       needsRepublish: !!latest && (
         latest.eventContentRevision !== event.contentRevision ||

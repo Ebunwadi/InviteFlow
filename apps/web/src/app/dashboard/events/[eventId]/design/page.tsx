@@ -36,7 +36,7 @@ function Designer({ eventId }: { eventId: string }) {
     ]).then(([loadedEvent, editor, history, eventHistory]) => {
       if (!active) return;
       setEvent(loadedEvent); setDesign(editor.design);
-      setHasSavedDesign('id' in editor.design);
+      setHasSavedDesign(editor.isSaved);
       setLatest(editor.latestPublication); setVersions(history);
       setRevisions(eventHistory); setNeedsRepublish(editor.needsRepublish);
     }).catch((cause: unknown) => {
@@ -54,7 +54,14 @@ function Designer({ eventId }: { eventId: string }) {
     if (!design) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      await api(`/events/${eventId}/design`, { method: 'PUT', body: JSON.stringify(design) });
+      // Send only SaveDesignDto fields; never spread fetched database metadata into PUT.
+      const payload: InvitationDraft = {
+        templateKey: design.templateKey,
+        headline: design.headline,
+        message: design.message,
+        accentColor: design.accentColor,
+      };
+      await api(`/events/${eventId}/design`, { method: 'PUT', body: JSON.stringify(payload) });
       setDirty(false); setHasSavedDesign(true); setNeedsRepublish(!!latest); setNotice('Your invitation draft was saved.');
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Could not save design');

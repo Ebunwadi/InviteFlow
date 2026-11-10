@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { EventsModule } from '../events/events.module';
 import { DesignsController } from './designs.controller';
 import { DesignsService } from './designs.service';
 
 @Module({
-  imports: [EventsModule],
+  // SessionGuard is exported by AuthModule; the controller needs its AuthService dependency.
+  imports: [AuthModule, EventsModule],
   controllers: [DesignsController],
   providers: [DesignsService],
 })
