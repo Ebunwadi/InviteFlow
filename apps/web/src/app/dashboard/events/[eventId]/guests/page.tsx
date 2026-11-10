@@ -1,0 +1,240 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { ArrowLeft, ClipboardCopy, MessageCircle, ShieldCheck, Users } from 'lucide-react';
+import { api } from '@/lib/api';
+import { OrganiserShell } from '@/components/organiser-shell';
+import { GuestPartyForm } from '@/components/guest-party-form';
+import type { EventDetail } from '@/lib/events';
+import type { GuestParty, GuestPartyWrite, InvitationIssueResult } from '@/lib/guests';
+import { whatsappShareUrl } from '@/lib/guests';
+
+function GuestWorkspace({ eventId }: { eventId: string }) {
+  const [event, setEvent] = useState<EventDetail | null>(null);
+  const [parties, setParties] = useState<GuestParty[]>([]);
+  const [linkTokens, setLinkTokens] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<GuestParty | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csv, setCsv] = useState('party,guest,seats,phone,email\n');
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const reload = useCallback(async () => {
+    const [nextEvent, nextParties] = await Promise.all([
+      api<EventDetail>(`/events/${eventId}`),
+      api<GuestParty[]>(`/events/${eventId}/guest-parties`),
+    ]);
+    setEvent(nextEvent);
+    setParties(nextParties);
+  }, [eventId]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      api<EventDetail>(`/events/${eventId}`),
+      api<GuestParty[]>(`/events/${eventId}/guest-parties`),
+    ]).then(([nextEvent, nextParties]) => {
+      if (active) { setEvent(nextEvent); setParties(nextParties); }
+    }).catch((cause: unknown) => {
+      if (active) setError(cause instanceof Error ? cause.message : 'Unable to load guests');
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [eventId]);
+
+  async function perform(action: () => Promise<void>, success: string) {
+    setBusy(true); setError(''); setNotice('');
+    try { await action(); await reload(); setNotice(success); }
+    catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'Request failed');
+      throw cause;
+    } finally { setBusy(false); }
+  }
+
+  async function saveParty(data: GuestPartyWrite) {
+    await perform(async () => {
+      const route = editing
+        ? `/events/${eventId}/guest-parties/${editing.id}`
+        : `/events/${eventId}/guest-parties`;
+      await api(route, { method: editing ? 'PATCH' : 'POST', body: JSON.stringify(data) });
+      if (editing) setLinkTokens(old => { const next = { ...old }; delete next[editing.id]; return next; });
+      setEditing(null); setFormOpen(false);
+    }, editing ? 'Guest party updated.' : 'Guest party created.');
+  }
+
+  async function importCsv() {
+    await perform(async () => {
+      const summary = await api<{ importedParties: number; importedGuests: number }>(
+        `/events/${eventId}/guest-parties/import`, { method: 'POST', body: JSON.stringify({ csv }) },
+      );
+      setCsvOpen(false);
+      setNotice(`Imported ${summary.importedParties} parties and ${summary.importedGuests} guests.`);
+    }, 'CSV imported successfully.');
+  }
+
+  async function issueLink(party: GuestParty) {
+    try {
+      await perform(async () => {
+        const result = await api<InvitationIssueResult>(
+          `/events/${eventId}/guest-parties/${party.id}/issue`, { method: 'POST' },
+        );
+        setLinkTokens(old => ({ ...old, [party.id]: result.token }));
+      }, 'Personal link is ready. Copy or open WhatsApp to share it.');
+    } catch { /* The request error is displayed by perform(). */ }
+  }
+
+  async function revoke(party: GuestParty) {
+    if (!window.confirm('Revoke this invitation link? The previous link will stop working.')) return;
+    try {
+      await perform(async () => {
+        await api(`/events/${eventId}/guest-parties/${party.id}/revoke`, { method: 'POST' });
+        setLinkTokens(old => { const next = { ...old }; delete next[party.id]; return next; });
+      }, 'Invitation link revoked.');
+    } catch { /* Shown above. */ }
+  }
+
+  async function remove(party: GuestParty) {
+    if (!window.confirm(`Delete ${party.label} and revoke its invitation?`)) return;
+    try {
+      await perform(async () => {
+        await api(`/events/${eventId}/guest-parties/${party.id}`, { method: 'DELETE' });
+        setEditing(null); setFormOpen(false);
+      }, 'Guest party deleted.');
+    } catch { /* Shown above. */ }
+  }
+
+  function invitationUrl(partyId: string): string {
+    return window.location.origin + '/invite/' + linkTokens[partyId];
+  }
+
+  async function copy(partyId: string) {
+    try {
+      await navigator.clipboard.writeText(invitationUrl(partyId));
+      setNotice('Private invitation link copied to your clipboard.');
+    } catch {
+      setNotice('Clipboard unavailable. Select and copy the link shown below.');
+    }
+  }
+
+  if (loading) return <p className="shell py-20" role="status">Loading guests…</p>;
+  if (!event) return <p className="shell py-20 text-red-700" role="alert">{error || 'Event unavailable'}</p>;
+  const archived = event.status === 'ARCHIVED';
+
+  return <div className="shell py-10 pb-24">
+    <Link className="inline-flex gap-2 items-center text-sm text-[#607966] hover:underline"
+      href={`/dashboard/events/${eventId}`}><ArrowLeft size={16}/> Back to event</Link>
+    <header className="flex flex-wrap justify-between items-start gap-5 mt-8">
+      <div><p className="eyebrow mb-2">Guest management · Sprint 4</p>
+        <h1 className="font-serif text-4xl">Guests for {event.title}</h1>
+        <p className="text-[#718276] mt-3">Invite families or individuals, control seats and choose eligible sessions.</p>
+      </div>
+      {!archived && <div className="flex flex-wrap gap-3">
+        <button className="btn-primary" type="button" onClick={() => {
+          setEditing(null); setFormOpen(true); setCsvOpen(false);
+        }}><Users size={17}/> Add party</button>
+        <button className="btn-secondary" type="button" onClick={() => { setCsvOpen(v => !v); setFormOpen(false); }}>
+          Import CSV
+        </button>
+      </div>}
+    </header>
+    {error && <p role="alert" className="mt-5 text-red-700">{error}</p>}
+    {notice && <p role="status" className="mt-5 text-[#365f4c]">{notice}</p>}
+    {archived && <p className="panel p-5 mt-6 text-sm">Restore this event before changing guests or issuing links. Existing links are unavailable while archived.</p>}
+    {event.status === 'DRAFT' && <p className="panel p-5 mt-6 text-sm">You can prepare your guest list now. Publish the event and invitation design before issuing links.</p>}
+    {formOpen && !archived && <div className="mt-8">
+      <GuestPartyForm key={editing?.id ?? 'new'} sessions={event.sessions}
+        initial={editing ?? undefined} busy={busy} onSave={saveParty}
+        onCancel={() => { setFormOpen(false); setEditing(null); }}/>
+    </div>}
+    {csvOpen && !archived && <section className="panel p-6 mt-8">
+      <h2 className="font-serif text-2xl">Import guests from CSV</h2>
+      <p className="text-sm text-[#728274] mt-2">Required columns: <code>party,guest,seats,phone,email</code>. One row per named guest. Repeat the party name for families. All current sessions are selected by default.</p>
+      <input className="mt-4 block text-sm" aria-label="Choose CSV file" type="file" accept=".csv,text/csv"
+        onChange={async e => {
+          const file = e.currentTarget.files?.[0];
+          if (!file) return;
+          if (file.size > 65536) { setError('CSV exceeds the 64 KiB limit.'); return; }
+          setCsv(await file.text());
+        }}/>
+      <textarea className="input min-h-36 mt-4 font-mono text-xs" aria-label="Guest CSV contents"
+        maxLength={65536} value={csv} onChange={e => setCsv(e.target.value)}/>
+      <p className="text-xs text-[#728274] mt-2">Example: Okafor Family,Ada Okafor,3,+2348012345678,ada@example.com</p>
+      <div className="flex gap-3 mt-4">
+        <button className="btn-primary" type="button" disabled={busy} onClick={() => void importCsv()}>Import guests</button>
+        <button className="btn-secondary" type="button" onClick={() => setCsvOpen(false)}>Cancel</button>
+      </div>
+    </section>}
+
+    <section className="mt-10">
+      <h2 className="font-serif text-2xl">Guest parties ({parties.length})</h2>
+      <p className="text-sm text-[#728274] mt-2">Private links reveal only the named party and the sessions they are invited to.</p>
+      {parties.length === 0 && <div className="panel p-8 mt-5 text-[#718276]">No guests yet. Add your first family or individual above.</div>}
+      <div className="grid gap-5 mt-5">
+        {parties.map(party => {
+          const token = linkTokens[party.id];
+          const active = !!party.invitation && !party.invitation.revokedAt;
+          const link = token ? invitationUrl(party.id) : '';
+          const extras = Math.max(0, party.allowedSeats - party.guests.length);
+          return <article key={party.id} className="panel p-6 space-y-4">
+            <div className="flex flex-wrap justify-between items-start gap-4">
+              <div>
+                <h3 className="font-serif text-2xl">{party.label}</h3>
+                <p className="text-sm text-[#708176] mt-1">{party.guests.map(g => g.fullName).join(', ')}</p>
+                <p className="text-xs text-[#859285] mt-2">
+                  {party.allowedSeats} seats · {extras} additional {extras === 1 ? 'seat' : 'seats'} ·
+                  {party.eligibility.length} {party.eligibility.length === 1 ? 'session' : 'sessions'}
+                </p>
+                {(party.contactPhone || party.contactEmail) && <p className="text-sm text-[#728274] mt-2">
+                  {[party.contactPhone, party.contactEmail].filter(Boolean).join(' · ')}
+                </p>}
+                {party.invitation && <p className="text-xs mt-2 flex gap-2 items-center text-[#52745c]">
+                  <ShieldCheck size={15}/> {active ? 'Link active' : 'Link revoked'} ·
+                  invitation version {party.invitation.publication.version}
+                </p>}
+              </div>
+              {!archived && <div className="flex flex-wrap gap-2">
+                <button className="btn-secondary" type="button" disabled={busy} onClick={() => {
+                  setEditing(party); setFormOpen(true); setCsvOpen(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}>Edit</button>
+                <button className="btn-secondary" type="button" disabled={busy}
+                  onClick={() => void remove(party)}>Delete</button>
+              </div>}
+            </div>
+            {event.status === 'PUBLISHED' && <div className="border-t pt-4">
+              <div className="flex flex-wrap gap-2">
+                <button className="btn-primary" type="button" disabled={busy}
+                  onClick={() => void issueLink(party)}>
+                  {active ? 'Get / update link' : 'Create private link'}
+                </button>
+                {active && <button className="btn-secondary" disabled={busy} type="button"
+                  onClick={() => void revoke(party)}>Revoke link</button>}
+                {token && <button className="btn-secondary" type="button" onClick={() => void copy(party.id)}>
+                  <ClipboardCopy size={15}/> Copy link
+                </button>}
+                {token && <a className="btn-secondary" rel="noopener noreferrer" target="_blank"
+                  href={whatsappShareUrl(party.contactPhone,
+                    `Hello ${party.label}! You're invited to ${event.title}. Open your private invitation: ${link}`)}>
+                  <MessageCircle size={15}/> WhatsApp
+                </a>}
+              </div>
+              {token && <input className="input mt-3 text-xs" aria-label={`Private link for ${party.label}`}
+                readOnly value={link} onFocus={e => e.currentTarget.select()}/>}
+              {active && !token && <p className="text-xs text-[#748579] mt-2">Click Get / update link to securely retrieve the link for sharing.</p>}
+              <p className="text-xs text-[#829084] mt-2">Manual sharing only. Updating a link to the latest publication invalidates its earlier URL.</p>
+            </div>}
+          </article>;
+        })}
+      </div>
+    </section>
+  </div>;
+}
+
+export default function GuestsPage() {
+  const { eventId } = useParams<{ eventId: string }>();
+  return <OrganiserShell>{() => <GuestWorkspace eventId={eventId}/>}</OrganiserShell>;
+}
