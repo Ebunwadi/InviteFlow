@@ -21,7 +21,22 @@ describe('RSVP engine (PostgreSQL)', () => {
     await db.$connect();
   });
   afterAll(async () => {
-    if (users.length) await db.user.deleteMany({ where: { id: { in: users } } });
+    if (users.length) {
+      // Session-attendance rows deliberately RESTRICT deletion of confirmed
+      // event sessions. Remove only THIS test suite's attendance records
+      // before cascading the fixture organiser/event rows.
+      const ownedEvents = await db.event.findMany({
+        where: { ownerId: { in: users } },
+        select: { sessions: { select: { id: true } } },
+      });
+      const sessionIds = ownedEvents.flatMap(event => event.sessions.map(session => session.id));
+      if (sessionIds.length) {
+        await db.rsvpSessionAttendance.deleteMany({
+          where: { sessionId: { in: sessionIds } },
+        });
+      }
+      await db.user.deleteMany({ where: { id: { in: users } } });
+    }
     await db.$disconnect();
     if (originalSecret === undefined) delete process.env.INVITATION_LINK_SECRET;
     else process.env.INVITATION_LINK_SECRET = originalSecret;
