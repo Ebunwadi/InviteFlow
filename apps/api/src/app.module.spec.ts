@@ -5,6 +5,7 @@ import { AuthController } from './modules/auth/auth.controller';
 import { DesignsController } from './modules/design/designs.controller';
 import { EventsController } from './modules/events/events.controller';
 import { GuestsController, PublicInvitationsController } from './modules/guests/guests.controller';
+import { PublicRsvpController, OrganiserRsvpController } from './modules/rsvp/rsvp.controller';
 
 /**
  * Build the real Nest application DI graph without connecting to PostgreSQL.
@@ -22,6 +23,8 @@ describe('InviteFlow NestJS application wiring', () => {
       expect(module.get(DesignsController)).toBeDefined();
       expect(module.get(GuestsController)).toBeDefined();
       expect(module.get(PublicInvitationsController)).toBeDefined();
+      expect(module.get(PublicRsvpController)).toBeDefined();
+      expect(module.get(OrganiserRsvpController)).toBeDefined();
     } finally {
       await module.close();
     }

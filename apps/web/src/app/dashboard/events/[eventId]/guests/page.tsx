@@ -8,12 +8,15 @@ import { api } from '@/lib/api';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { GuestPartyForm } from '@/components/guest-party-form';
 import type { EventDetail } from '@/lib/events';
-import type { GuestParty, GuestPartyWrite, InvitationIssueResult } from '@/lib/guests';
+import type { GuestParty, GuestPartyWrite, InvitationIssueResult, RsvpSummary } from '@/lib/guests';
 import { whatsappShareUrl } from '@/lib/guests';
 
 function GuestWorkspace({ eventId }: { eventId: string }) {
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [parties, setParties] = useState<GuestParty[]>([]);
+  const [summary, setSummary] = useState<RsvpSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState('');
   const [linkTokens, setLinkTokens] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<GuestParty | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -24,6 +27,22 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  // RSVP summary is independently loaded: a failure must never hide the
+  // guest list or silently suppress the entire RSVP overview panel.
+  const loadSummary = useCallback(async () => {
+    setSummaryLoading(true);
+    setSummaryError('');
+    try {
+      const nextSummary = await api<RsvpSummary>(`/events/${eventId}/rsvps/summary`);
+      setSummary(nextSummary);
+    } catch (cause: unknown) {
+      setSummary(null);
+      setSummaryError(cause instanceof Error ? cause.message : 'The RSVP service is unavailable.');
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [eventId]);
+
   const reload = useCallback(async () => {
     const [nextEvent, nextParties] = await Promise.all([
       api<EventDetail>(`/events/${eventId}`),
@@ -31,10 +50,21 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     ]);
     setEvent(nextEvent);
     setParties(nextParties);
-  }, [eventId]);
+    await loadSummary();
+  }, [eventId, loadSummary]);
 
   useEffect(() => {
     let active = true;
+    // Fetch independently, with no synchronous setState calls from this effect.
+    // The RSVP request is allowed to fail without hiding the guest workspace.
+    api<RsvpSummary>(`/events/${eventId}/rsvps/summary`)
+      .then(next => { if (active) setSummary(next); })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setSummary(null);
+        setSummaryError(cause instanceof Error ? cause.message : 'The RSVP service is unavailable.');
+      })
+      .finally(() => { if (active) setSummaryLoading(false); });
     Promise.all([
       api<EventDetail>(`/events/${eventId}`),
       api<GuestParty[]>(`/events/${eventId}/guest-parties`),
@@ -44,7 +74,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
       if (active) setError(cause instanceof Error ? cause.message : 'Unable to load guests');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [eventId]);
+  }, [eventId, loadSummary]);
 
   async function perform(action: () => Promise<void>, success: string) {
     setBusy(true); setError(''); setNotice('');
@@ -131,7 +161,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     <Link className="inline-flex gap-2 items-center text-sm text-[#607966] hover:underline"
       href={`/dashboard/events/${eventId}`}><ArrowLeft size={16}/> Back to event</Link>
     <header className="flex flex-wrap justify-between items-start gap-5 mt-8">
-      <div><p className="eyebrow mb-2">Guest management · Sprint 4</p>
+      <div><p className="eyebrow mb-2">Guest management · Sprint 5</p>
         <h1 className="font-serif text-4xl">Guests for {event.title}</h1>
         <p className="text-[#718276] mt-3">Invite families or individuals, control seats and choose eligible sessions.</p>
       </div>
@@ -172,6 +202,42 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
       </div>
     </section>}
 
+    <section className="panel p-6 mt-9 space-y-5" aria-label="RSVP overview">
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <h2 className="font-serif text-2xl">RSVP overview</h2>
+        <button type="button" className="btn-secondary" disabled={busy || summaryLoading}
+          onClick={() => void loadSummary()}>
+          {summaryLoading ? 'Loading…' : 'Refresh responses'}
+        </button>
+      </div>
+      {summaryLoading && <p role="status" className="text-sm text-[#718276]">
+        Loading RSVP responses…
+      </p>}
+      {!summaryLoading && summaryError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <strong>Could not load RSVP overview.</strong>
+        <p className="mt-2">{summaryError}</p>
+        <p className="mt-2">The guest list is still available. Check the API server logs, make sure the
+          Sprint 5 database migration has run, then select Refresh responses.</p>
+      </div>}
+      {summary && <div className="space-y-5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+        <div><strong className="block text-2xl">{summary.invitedParties}</strong> Invited parties</div>
+        <div><strong className="block text-2xl">{summary.attendingParties}</strong> Attending</div>
+        <div><strong className="block text-2xl">{summary.declinedParties}</strong> Declined</div>
+        <div><strong className="block text-2xl">{summary.pendingParties}</strong> Awaiting reply</div>
+      </div>
+      <p className="text-sm text-[#718276]">
+        <strong>{summary.confirmedGuests}</strong> confirmed guests
+        {summary.capacity !== null ? ` · event capacity ${summary.capacity}` : ' · no event capacity limit'}
+      </p>
+      <div className="grid sm:grid-cols-2 gap-2">
+        {summary.sessions.map(s => <div key={s.id} className="rounded-lg border px-3 py-2 text-sm">
+          <strong>{s.title}</strong> · {s.confirmed} confirmed
+          {s.capacity !== null ? ` / ${s.capacity} seats` : ''}
+        </div>)}
+      </div>
+      </div>}
+    </section>
     <section className="mt-10">
       <h2 className="font-serif text-2xl">Guest parties ({parties.length})</h2>
       <p className="text-sm text-[#728274] mt-2">Private links reveal only the named party and the sessions they are invited to.</p>
@@ -180,6 +246,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
         {parties.map(party => {
           const token = linkTokens[party.id];
           const active = !!party.invitation && !party.invitation.revokedAt;
+          const rsvp = summary?.parties.find(item => item.id === party.id);
           const link = token ? invitationUrl(party.id) : '';
           const extras = Math.max(0, party.allowedSeats - party.guests.length);
           return <article key={party.id} className="panel p-6 space-y-4">
@@ -187,6 +254,11 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
               <div>
                 <h3 className="font-serif text-2xl">{party.label}</h3>
                 <p className="text-sm text-[#708176] mt-1">{party.guests.map(g => g.fullName).join(', ')}</p>
+                {rsvp && <p className="text-sm mt-2 font-semibold text-[#396d52]">
+                  RSVP: {rsvp.status === 'PENDING' ? 'Awaiting response'
+                    : rsvp.status === 'ATTENDING' ? `Attending · ${rsvp.confirmedGuests} confirmed`
+                    : 'Unable to attend'}
+                </p>}
                 <p className="text-xs text-[#859285] mt-2">
                   {party.allowedSeats} seats · {extras} additional {extras === 1 ? 'seat' : 'seats'} ·
                   {party.eligibility.length} {party.eligibility.length === 1 ? 'session' : 'sessions'}

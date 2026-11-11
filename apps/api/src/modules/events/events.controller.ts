@@ -23,6 +23,13 @@ export class EventsController {
     return this.events.create(req.user.id, dto);
   }
 
+  // Register this static path before :eventId, otherwise "overview" could
+  // be treated as an event identifier.
+  @Get('overview')
+  overview(@Req() req: RequestWithUser) {
+    return this.events.dashboardSummary(req.user.id);
+  }
+
   @Get(':eventId')
   one(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
     return this.events.one(req.user.id, eventId);

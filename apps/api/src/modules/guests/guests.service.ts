@@ -2,6 +2,7 @@ import {
   BadRequestException, ConflictException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
+import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import type { CreateGuestPartyDto, UpdateGuestPartyDto } from './dto/guest-party.dto';
@@ -101,7 +102,16 @@ export class GuestsService {
     // A changed invitation audience/allowance invalidates any previously shared bearer link.
     const audienceChanged = dto.guestNames !== undefined ||
       dto.sessionIds !== undefined || dto.allowedSeats !== undefined;
-    return this.db.$transaction(async tx => {
+    // Attendance is now persisted against named guests and session eligibility.
+    // Changing those after an RSVP would silently corrupt confirmed seats.
+    // Organiser correction tools arrive in Sprint 6.
+    try {
+      return await this.db.$transaction(async tx => {
+      // This read and the membership replacement use serializable isolation.
+      // A concurrent guest RSVP must not race with removal of named invitees.
+      if (audienceChanged && await tx.rsvp.count({ where: { partyId } })) {
+        throw new ConflictException('This party has already responded. Guest and seat corrections arrive in Sprint 6');
+      }
       const updated = await tx.guestParty.updateMany({
         where: { id: partyId, eventId, event: { ownerId, status: { in: ['DRAFT', 'PUBLISHED'] } } },
         data: {
@@ -130,7 +140,13 @@ export class GuestsService {
         });
       }
       return tx.guestParty.findUniqueOrThrow({ where: { id: partyId }, include: partyInclude });
-    });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Another RSVP updated this party. Reload and try again');
+      }
+      throw error;
+    }
   }
 
   async remove(ownerId: string, eventId: string, partyId: string) {
@@ -231,7 +247,7 @@ export class GuestsService {
           include: {
             guests: { orderBy: { createdAt: 'asc' } },
             eligibility: { select: { sessionId: true } },
-            event: { select: { status: true } },
+            event: { select: { status: true, rsvpDeadline: true } },
           },
         },
       },
@@ -260,12 +276,13 @@ export class GuestsService {
         message: snapshot.design.message, accentColor: snapshot.design.accentColor,
       },
       sessions: snapshot.sessions.filter(s => allowed.has(s.id)).map(s => ({
-        title: s.title, startsAt: s.startsAt, endsAt: s.endsAt,
+        id: s.id, title: s.title, startsAt: s.startsAt, endsAt: s.endsAt,
         venueName: s.venueName, venueAddress: s.venueAddress,
       })),
       guestParty: {
         label: invitation.party.label,
         guestNames: invitation.party.guests.map(guest => guest.fullName),
+        members: invitation.party.guests.map(guest => ({ id: guest.id, fullName: guest.fullName })),
         allowedSeats: invitation.party.allowedSeats,
       },
       publicationVersion: invitation.publication.version,
