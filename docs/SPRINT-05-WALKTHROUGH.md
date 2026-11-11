@@ -117,3 +117,22 @@ third-party service is required. Avoid committing `.env` files.
 - Export/analytics/correction flows (Sprint 6).
 - Automated email/notification workflow (Sprint 7).
 - Production-grade retention, accessibility audit and monitoring (Sprint 8).
+
+## Sprint 5 organiser dashboard follow-up
+
+The organiser home page now shows live counts instead of leftover placeholders.
+`GET /api/v1/events/overview` uses the authenticated session and performs three
+database counts scoped by the current `ownerId`:
+
+- `eventCount`: all events owned by the organiser (any lifecycle status).
+- `invitedGuests`: named `Guest` records across those events. Unnamed plus-one
+  allowances do not count as invited people.
+- `rsvpResponses`: guest parties with a current RSVP, whether attending or declined.
+  A party's repeated edits still count as **one** response.
+
+The home page refreshes these totals on navigation/reload, keeps the event list
+available if the aggregate request fails, and shows the actual API error rather
+than a misleading "Available in Sprint" message.
+
+The new unit and real-PostgreSQL integration tests confirm the aggregation
+does not include another organiser's events, guests or responses.

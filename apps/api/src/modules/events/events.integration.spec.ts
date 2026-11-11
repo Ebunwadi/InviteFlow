@@ -14,6 +14,50 @@ describe('EventsService PostgreSQL integration', () => {
     await db.$disconnect();
   });
 
+  it('counts only this organiser\'s events, named guests and responded parties', async () => {
+    const suffix = Date.now().toString() + Math.random().toString(16).slice(2);
+    const owner = await db.user.create({ data: {
+      email: `dashboard-owner-${suffix}@example.test`, displayName: 'Dashboard Owner',
+      passwordHash: 'fixture-only',
+    } });
+    const outsider = await db.user.create({ data: {
+      email: `dashboard-outsider-${suffix}@example.test`, displayName: 'Other Dashboard',
+      passwordHash: 'fixture-only',
+    } });
+    ownerIds.push(owner.id, outsider.id);
+    const ownEvent = await events.create(owner.id, {
+      title: 'Our Family Celebration', type: 'WEDDING', timezone: 'Europe/London',
+    });
+    const secondEvent = await events.create(owner.id, {
+      title: 'Another Family Party', type: 'BIRTHDAY', timezone: 'Europe/London',
+    });
+    const otherEvent = await events.create(outsider.id, {
+      title: 'Private Other Party', type: 'BIRTHDAY', timezone: 'Europe/London',
+    });
+    const party = await db.guestParty.create({ data: {
+      eventId: ownEvent.id, label: 'Family', allowedSeats: 3,
+      guests: { create: [{ fullName: 'Ada' }, { fullName: 'Bola' }] },
+    } });
+    await db.guestParty.create({ data: {
+      eventId: secondEvent.id, label: 'Friend', allowedSeats: 1,
+      guests: { create: [{ fullName: 'Chidi' }] },
+    } });
+    await db.rsvp.create({ data: { partyId: party.id, status: 'DECLINED' } });
+    const outsiderParty = await db.guestParty.create({ data: {
+      eventId: otherEvent.id, label: 'Secret Party', allowedSeats: 1,
+      guests: { create: [{ fullName: 'Private Guest' }] },
+    } });
+    await db.rsvp.create({ data: { partyId: outsiderParty.id, status: 'ATTENDING' } });
+
+    // One RSVP per party, regardless of whether the decision was Yes or No.
+    expect(await events.dashboardSummary(owner.id)).toEqual({
+      eventCount: 2, invitedGuests: 3, rsvpResponses: 1,
+    });
+    expect(await events.dashboardSummary(outsider.id)).toEqual({
+      eventCount: 1, invitedGuests: 1, rsvpResponses: 1,
+    });
+  });
+
   it('creates, lists, protects, publishes and archives an event with a session', async () => {
     const suffix = Date.now().toString() + Math.random().toString(16).slice(2);
     const owner = await db.user.create({ data: {

@@ -25,6 +25,23 @@ describe('EventsService', () => {
       data: expect.objectContaining({ type: 'OTHER', customType: 'Naming Ceremony' }),
     }));
   });
+  it('aggregates dashboard counts only within the authenticated organiser scope', async () => {
+    const eventCount = jest.fn().mockResolvedValue(2);
+    const guestCount = jest.fn().mockResolvedValue(5);
+    const rsvpCount = jest.fn().mockResolvedValue(3);
+    const db = {
+      event: { count: eventCount },
+      guest: { count: guestCount },
+      rsvp: { count: rsvpCount },
+    } as unknown as PrismaService;
+    expect(await new EventsService(db).dashboardSummary('owner-1')).toEqual({
+      eventCount: 2, invitedGuests: 5, rsvpResponses: 3,
+    });
+    expect(eventCount).toHaveBeenCalledWith({ where: { ownerId: 'owner-1' } });
+    expect(guestCount).toHaveBeenCalledWith({ where: { party: { event: { ownerId: 'owner-1' } } } });
+    expect(rsvpCount).toHaveBeenCalledWith({ where: { party: { event: { ownerId: 'owner-1' } } } });
+  });
+
   it("never lists another organiser's events", async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const db = { event: { findMany } } as unknown as PrismaService;
