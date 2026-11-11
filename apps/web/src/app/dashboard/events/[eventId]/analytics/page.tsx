@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, Download, RefreshCw } from 'lucide-react';
@@ -18,7 +18,19 @@ function AnalyticsWorkspace({ eventId }: { eventId: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [detail, setDetail] = useState<CorrectionDetail | null>(null);
+  const correctionAnchor = useRef<HTMLDivElement>(null);
   const [fetchingParty, setFetchingParty] = useState<string | null>(null);
+
+  // Wait for the correction panel to render, then bring it into view.
+  // Target a non-sticky wrapper rather than scrolling to a dynamic child.
+  useEffect(() => {
+    if (!detail) return;
+    const target = correctionAnchor.current;
+    if (!target) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    target.focus({ preventScroll: true });
+  }, [detail]);
 
   const refresh = useCallback(async () => {
     const [nextEvent, nextData] = await Promise.all([
@@ -206,8 +218,10 @@ function AnalyticsWorkspace({ eventId }: { eventId: string }) {
       </div>
     </section>
 
-    {detail && <RsvpCorrectionForm key={detail.partyId + '-' + (detail.response?.revision ?? 0)}
-      detail={detail} saving={busy} onSave={saveCorrection} onCancel={() => setDetail(null)}/>}
+    {detail && <div ref={correctionAnchor} tabIndex={-1} className="scroll-mt-8">
+      <RsvpCorrectionForm key={detail.partyId + '-' + (detail.response?.revision ?? 0)}
+        detail={detail} saving={busy} onSave={saveCorrection} onCancel={() => setDetail(null)}/>
+    </div>}
 
     <section className="panel p-6 mt-8">
       <h2 className="font-serif text-2xl">Guest-party responses</h2>
