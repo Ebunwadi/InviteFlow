@@ -167,6 +167,7 @@ model GuestParty {
   invitation    Invitation?
   rsvp          Rsvp?
   rsvpHistory   RsvpHistory[]
+  corrections   RsvpCorrection[]
 
   @@index([eventId, createdAt])
   @@map("guest_parties")
@@ -279,4 +280,25 @@ model RsvpHistory {
   @@unique([partyId, submissionKey])
   @@index([partyId, recordedAt])
   @@map("rsvp_history")
+}
+
+
+/// Organiser-initiated RSVP changes are recorded separately from guest submissions.
+/// No contact information or bearer invitation token is kept in this audit trail.
+model RsvpCorrection {
+  id            String   @id @default(uuid())
+  partyId       String   @map("party_id")
+  requestId     String   @map("request_id") @db.Uuid
+  payloadHash   String   @map("payload_hash") @db.Char(64)
+  actorId       String   @map("actor_id")
+  reason        String   @db.VarChar(500)
+  revision      Int
+  previous      Json
+  result        Json
+  recordedAt    DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  party         GuestParty @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@unique([partyId, requestId])
+  @@index([partyId, recordedAt])
+  @@map("rsvp_corrections")
 }
