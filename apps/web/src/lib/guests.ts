@@ -34,12 +34,13 @@ export type PublicInvitation = {
     accentColor: string;
   };
   sessions: Array<{
-    title: string; startsAt: string; endsAt: string | null;
+    id: string; title: string; startsAt: string; endsAt: string | null;
     venueName: string | null; venueAddress: string | null;
   }>;
   guestParty: {
     label: string;
     guestNames: string[];
+    members: Array<{ id: string; fullName: string }>;
     allowedSeats: number;
   };
   publicationVersion: number;
@@ -50,3 +51,21 @@ export function whatsappShareUrl(phone: string | null, message: string): string 
   const digits = phone?.replace(/\D/g, '') ?? '';
   return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(message);
 }
+
+/** A party has one current RSVP, and every submitted change increments revision. */
+export type RsvpResponse = {
+  status: 'ATTENDING' | 'DECLINED';
+  revision: number;
+  attendees: Array<{ guestId: string | null; name: string; sessionIds: string[] }>;
+};
+export type RsvpState = { response: RsvpResponse | null; closed: boolean };
+export type RsvpSummary = {
+  invitedParties: number; respondedParties: number; pendingParties: number;
+  attendingParties: number; declinedParties: number; confirmedGuests: number;
+  capacity: number | null;
+  sessions: Array<{ id: string; title: string; confirmed: number; capacity: number | null }>;
+  parties: Array<{
+    id: string; label: string; allowedSeats: number; status: 'PENDING' | 'ATTENDING' | 'DECLINED';
+    revision: number; confirmedGuests: number;
+  }>;
+};

@@ -101,6 +101,12 @@ export class GuestsService {
     // A changed invitation audience/allowance invalidates any previously shared bearer link.
     const audienceChanged = dto.guestNames !== undefined ||
       dto.sessionIds !== undefined || dto.allowedSeats !== undefined;
+    // Attendance is now persisted against named guests and session eligibility.
+    // Changing those after an RSVP would silently corrupt confirmed seats.
+    // Organiser correction tools arrive in Sprint 6.
+    if (audienceChanged && await this.db.rsvp.count({ where: { partyId } })) {
+      throw new ConflictException('This party has already responded. Guest and seat corrections arrive in Sprint 6');
+    }
     return this.db.$transaction(async tx => {
       const updated = await tx.guestParty.updateMany({
         where: { id: partyId, eventId, event: { ownerId, status: { in: ['DRAFT', 'PUBLISHED'] } } },
@@ -231,7 +237,7 @@ export class GuestsService {
           include: {
             guests: { orderBy: { createdAt: 'asc' } },
             eligibility: { select: { sessionId: true } },
-            event: { select: { status: true } },
+            event: { select: { status: true, rsvpDeadline: true } },
           },
         },
       },
@@ -260,12 +266,13 @@ export class GuestsService {
         message: snapshot.design.message, accentColor: snapshot.design.accentColor,
       },
       sessions: snapshot.sessions.filter(s => allowed.has(s.id)).map(s => ({
-        title: s.title, startsAt: s.startsAt, endsAt: s.endsAt,
+        id: s.id, title: s.title, startsAt: s.startsAt, endsAt: s.endsAt,
         venueName: s.venueName, venueAddress: s.venueAddress,
       })),
       guestParty: {
         label: invitation.party.label,
         guestNames: invitation.party.guests.map(guest => guest.fullName),
+        members: invitation.party.guests.map(guest => ({ id: guest.id, fullName: guest.fullName })),
         allowedSeats: invitation.party.allowedSeats,
       },
       publicationVersion: invitation.publication.version,
