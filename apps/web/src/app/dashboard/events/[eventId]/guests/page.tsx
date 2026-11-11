@@ -164,6 +164,10 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
       <div><p className="eyebrow mb-2">Guest management · Sprint 5</p>
         <h1 className="font-serif text-4xl">Guests for {event.title}</h1>
         <p className="text-[#718276] mt-3">Invite families or individuals, control seats and choose eligible sessions.</p>
+        <Link href={`/dashboard/events/${eventId}/analytics`}
+          className="inline-flex text-sm mt-3 underline text-[#31674f]">
+          Analytics, exports &amp; RSVP corrections
+        </Link>
       </div>
       {!archived && <div className="flex flex-wrap gap-3">
         <button className="btn-primary" type="button" onClick={() => {
