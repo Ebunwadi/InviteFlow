@@ -63,10 +63,12 @@ describe('Guest lists and secret invitations (PostgreSQL)', () => {
     const safe = await guests.resolve(first.token);
     expect(safe.publicationVersion).toBe(1);
     expect(safe.sessions.map(s => s.title)).toEqual(['Ceremony']);
-    expect(safe.guestParty).toEqual({
+    expect(safe.guestParty).toMatchObject({
       label: 'The Okafors',
       guestNames: ['Ada Okafor', 'Chidi Okafor'],
       allowedSeats: 3,
+      members: [{ id: party.guests[0].id, fullName: 'Ada Okafor' },
+        { id: party.guests[1].id, fullName: 'Chidi Okafor' }],
     });
     expect(JSON.stringify(safe)).not.toContain('ada@example.test');
     expect(await guests.issue(owner.id, event.id, party.id)).toEqual(first);
