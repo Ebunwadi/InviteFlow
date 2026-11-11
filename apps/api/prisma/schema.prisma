@@ -95,6 +95,7 @@ model EventSession {
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   event        Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eligibilities SessionEligibility[]
+  rsvpAttendance RSVPSessionAttendance[]
 
   @@index([eventId, startsAt])
   @@map("event_sessions")
@@ -164,6 +165,8 @@ model GuestParty {
   guests        Guest[]
   eligibility   SessionEligibility[]
   invitation    Invitation?
+  rsvp          RSVP?
+  rsvpHistory   RSVPHistory[]
 
   @@index([eventId, createdAt])
   @@map("guest_parties")
@@ -176,6 +179,7 @@ model Guest {
   fullName  String   @map("full_name") @db.VarChar(160)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   party     GuestParty @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  rsvpAttendees RSVPAttendee[]
 
   @@index([partyId])
   @@map("guests")
@@ -210,4 +214,69 @@ model Invitation {
 
   @@index([publicationId])
   @@map("invitations")
+}
+
+  
+enum RSVPStatus {
+  ATTENDING
+  DECLINED
+}
+
+/// One mutable response per guest party. Optimistic revision protects corrections.
+model RSVP {
+  id          String      @id @default(uuid())
+  partyId     String      @unique @map("party_id")
+  status      RSVPStatus
+  revision    Int         @default(1)
+  submittedAt DateTime    @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  party       GuestParty  @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  attendees   RSVPAttendee[]
+
+  @@map("rsvps")
+}
+
+/// A named guest or optional plus-one who accepted at least one event session.
+model RSVPAttendee {
+  id        String  @id @default(uuid())
+  rsvpId    String  @map("rsvp_id")
+  guestId   String? @map("guest_id")
+  fullName  String  @map("full_name") @db.VarChar(160)
+  isPlusOne Boolean @default(false) @map("is_plus_one")
+  rsvp      RSVP    @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
+  guest     Guest?  @relation(fields: [guestId], references: [id], onDelete: SetNull)
+  attendance RSVPSessionAttendance[]
+
+  @@unique([rsvpId, guestId])
+  @@index([rsvpId])
+  @@map("rsvp_attendees")
+}
+
+/// A seat is consumed only by confirmed attendance at this specific session.
+model RSVPSessionAttendance {
+  id         String       @id @default(uuid())
+  attendeeId String       @map("attendee_id")
+  sessionId  String       @map("session_id")
+  attendee   RSVPAttendee @relation(fields: [attendeeId], references: [id], onDelete: Cascade)
+  session    EventSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  @@unique([attendeeId, sessionId])
+  @@index([sessionId])
+  @@map("rsvp_session_attendance")
+}
+
+/// Append-only idempotency receipt and submitted-response snapshot.
+model RSVPHistory {
+  id            String   @id @default(uuid())
+  partyId       String   @map("party_id")
+  submissionKey String   @map("submission_key") @db.Uuid
+  payloadHash   String   @map("payload_hash") @db.Char(64)
+  revision      Int
+  result        Json
+  recordedAt    DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  party         GuestParty @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@unique([partyId, submissionKey])
+  @@index([partyId, recordedAt])
+  @@map("rsvp_history")
 }
