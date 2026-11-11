@@ -195,6 +195,10 @@ export class EventsService {
     this.assertEditable(event.status);
     if (event.status === 'PUBLISHED') {
       await this.mutatePublished(ownerId, eventId, 'session.deleted', async tx => {
+        const confirmed = await tx.rsvpSessionAttendance.count({ where: { sessionId } });
+        if (confirmed) {
+          throw new ConflictException('Guests have RSVP’d to this session. Changes require an organiser correction workflow');
+        }
         const result = await tx.eventSession.deleteMany({
           where: { id: sessionId, eventId, event: { ownerId, status: 'PUBLISHED' } },
         });
@@ -254,6 +258,23 @@ export class EventsService {
         }
         if (updated.rsvpDeadline && updated.rsvpDeadline >= updated.sessions[0].startsAt) {
           throw new BadRequestException('RSVP deadline must precede the first session');
+        }
+        // Capacity changes must never evict seats already confirmed. Running this
+        // inside the serializable transaction prevents races with guest submissions.
+        const confirmedGuests = await tx.rsvpAttendee.count({
+          where: { rsvp: { party: { eventId }, status: 'ATTENDING' } },
+        });
+        if (updated.capacity !== null && confirmedGuests > updated.capacity) {
+          throw new ConflictException('Event capacity cannot be lower than confirmed RSVPs');
+        }
+        for (const session of updated.sessions) {
+          if (session.capacity === null) continue;
+          const confirmed = await tx.rsvpSessionAttendance.count({
+            where: { sessionId: session.id },
+          });
+          if (confirmed > session.capacity) {
+            throw new ConflictException('Session capacity cannot be lower than confirmed RSVPs');
+          }
         }
         // Snapshot contains only event/session data, never authentication credentials.
         const snapshot = {
