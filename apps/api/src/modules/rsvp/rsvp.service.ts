@@ -158,7 +158,7 @@ export class RsvpService {
             if (prior.payloadHash !== fingerprint) {
               throw new ConflictException('This submission ID was already used for different answers');
             }
-            return prior.result as RsvpResponse;
+            return prior.result as unknown as RsvpResponse;
           }
 
           const now = new Date();
@@ -237,9 +237,28 @@ export class RsvpService {
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError &&
             error.code === 'P2034' && attempt < 2) continue;
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          // Two tabs might submit the SAME idempotency key concurrently. Re-read
+          // the committed receipt before treating it as a conflicting update.
+          const id = invitationIdFromToken(dto.token);
+          if (id) {
+            const invitation = await this.db.invitation.findUnique({ where: { id } });
+            if (invitation && !invitation.revokedAt &&
+                verifyInvitationToken(dto.token, invitation.id, invitation.nonce, invitation.tokenHash)) {
+              const receipt = await this.db.rsvpHistory.findUnique({
+                where: { partyId_submissionKey: {
+                  partyId: invitation.partyId, submissionKey: dto.submissionId,
+                } },
+              });
+              if (receipt && receipt.payloadHash === this.fingerprint(dto)) {
+                return receipt.result as unknown as RsvpResponse;
+              }
+            }
+          }
+        }
         if (error instanceof Prisma.PrismaClientKnownRequestError &&
             (error.code === 'P2034' || error.code === 'P2002')) {
-          throw new ConflictException('Another RSVP updated the available places. Please try again');
+          throw new ConflictException('Another RSVP updated the available places. Please retry');
         }
         throw error;
       }

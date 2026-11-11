@@ -101,12 +101,24 @@ export function RsvpForm({ token, invitation, initial }: {
       const state = await api<RsvpState>('/public/rsvp/status', {
         method: 'POST', body: JSON.stringify({ token }),
       });
-      // The form is easier to reinitialise from a fresh key at the parent level;
-      // if this tab's submission is stale, show the new revision and ask for a refresh.
       setResponse(state.response);
+      setDecision(state.response?.status ?? 'ATTENDING');
+      setNamed(invitation.guestParty.members.map(member => {
+        const saved = state.response?.attendees.find(a => a.guestId === member.id);
+        return {
+          guestId: member.id, name: member.fullName,
+          selected: state.response ? !!saved : true,
+          sessionIds: saved?.sessionIds ?? allSessions,
+        };
+      }));
+      setPlusOnes(state.response?.attendees.filter(a => a.guestId === null).map(a => ({
+        name: a.name, sessionIds: a.sessionIds,
+      })) ?? []);
       setClosed(state.closed);
-      submissionId.current = null; setChanged(true);
-      setError('Latest response loaded. Refresh the page before editing the updated details.');
+      submissionId.current = null;
+      setChanged(false);
+      setError('');
+      setNotice('The latest RSVP has been loaded.');
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Unable to refresh your response.');
     }
