@@ -142,12 +142,12 @@ export function RsvpForm({ token, invitation, initial }: {
         <label className="flex gap-3 items-center text-sm">
           <input type="radio" checked={decision === 'ATTENDING'} name="decision"
             onChange={() => { setDecision('ATTENDING'); edited(); }}/>
-          Yes, we'll be there
+          Yes, we&apos;ll be there
         </label>
         <label className="flex gap-3 items-center text-sm">
           <input type="radio" checked={decision === 'DECLINED'} name="decision"
             onChange={() => { setDecision('DECLINED'); edited(); }}/>
-          Sorry, we can't make it
+          Sorry, we can&apos;t make it
         </label>
       </fieldset>
       {decision === 'ATTENDING' && <>
@@ -216,7 +216,7 @@ export function RsvpForm({ token, invitation, initial }: {
           type="button">Check latest response</button>}
       </div>
       <p className="text-xs leading-6 text-[#718276]">Please do not forward your private invitation link.
-        A response from anyone with this link can update the party's RSVP.</p>
+        A response from anyone with this link can update the party&apos;s RSVP.</p>
     </form>}
     {closed && error && <p role="alert" className="text-sm text-red-700">{error}</p>}
   </section>;

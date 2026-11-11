@@ -55,8 +55,16 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
 
   useEffect(() => {
     let active = true;
-    // Load event/parties even if the separate RSVP summary endpoint fails.
-    void loadSummary();
+    // Fetch independently, with no synchronous setState calls from this effect.
+    // The RSVP request is allowed to fail without hiding the guest workspace.
+    api<RsvpSummary>(`/events/${eventId}/rsvps/summary`)
+      .then(next => { if (active) setSummary(next); })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setSummary(null);
+        setSummaryError(cause instanceof Error ? cause.message : 'The RSVP service is unavailable.');
+      })
+      .finally(() => { if (active) setSummaryLoading(false); });
     Promise.all([
       api<EventDetail>(`/events/${eventId}`),
       api<GuestParty[]>(`/events/${eventId}/guest-parties`),
