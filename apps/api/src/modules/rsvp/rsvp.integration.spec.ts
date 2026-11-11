@@ -73,6 +73,16 @@ describe('RSVP engine (PostgreSQL)', () => {
         { name: 'Plus Guest', sessionIds: [ceremony.id] },
       ],
     };
+    // Named guests do not turn into extra plus-one slots when absent.
+    await expect(rsvps.submit({
+      token: a.token, submissionId: randomUUID(), expectedRevision: 0,
+      status: 'ATTENDING',
+      attendees: [
+        { name: 'Extra One', sessionIds: [ceremony.id] },
+        { name: 'Extra Two', sessionIds: [ceremony.id] },
+      ],
+    })).rejects.toThrow(BadRequestException);
+
     const first = await rsvps.submit(firstRequest);
     expect(first.revision).toBe(1);
     expect(first.attendees).toHaveLength(2);
