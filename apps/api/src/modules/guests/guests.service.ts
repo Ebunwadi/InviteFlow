@@ -105,7 +105,8 @@ export class GuestsService {
     // Attendance is now persisted against named guests and session eligibility.
     // Changing those after an RSVP would silently corrupt confirmed seats.
     // Organiser correction tools arrive in Sprint 6.
-    return this.db.$transaction(async tx => {
+    try {
+      return await this.db.$transaction(async tx => {
       // This read and the membership replacement use serializable isolation.
       // A concurrent guest RSVP must not race with removal of named invitees.
       if (audienceChanged && await tx.rsvp.count({ where: { partyId } })) {
@@ -139,7 +140,13 @@ export class GuestsService {
         });
       }
       return tx.guestParty.findUniqueOrThrow({ where: { id: partyId }, include: partyInclude });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Another RSVP updated this party. Reload and try again');
+      }
+      throw error;
+    }
   }
 
   async remove(ownerId: string, eventId: string, partyId: string) {
