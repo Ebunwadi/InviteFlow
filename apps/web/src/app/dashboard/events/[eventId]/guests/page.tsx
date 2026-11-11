@@ -8,12 +8,13 @@ import { api } from '@/lib/api';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { GuestPartyForm } from '@/components/guest-party-form';
 import type { EventDetail } from '@/lib/events';
-import type { GuestParty, GuestPartyWrite, InvitationIssueResult } from '@/lib/guests';
+import type { GuestParty, GuestPartyWrite, InvitationIssueResult, RsvpSummary } from '@/lib/guests';
 import { whatsappShareUrl } from '@/lib/guests';
 
 function GuestWorkspace({ eventId }: { eventId: string }) {
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [parties, setParties] = useState<GuestParty[]>([]);
+  const [summary, setSummary] = useState<RsvpSummary | null>(null);
   const [linkTokens, setLinkTokens] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<GuestParty | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -25,12 +26,14 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
   const [notice, setNotice] = useState('');
 
   const reload = useCallback(async () => {
-    const [nextEvent, nextParties] = await Promise.all([
+    const [nextEvent, nextParties, nextSummary] = await Promise.all([
       api<EventDetail>(`/events/${eventId}`),
       api<GuestParty[]>(`/events/${eventId}/guest-parties`),
+      api<RsvpSummary>(`/events/${eventId}/rsvps/summary`),
     ]);
     setEvent(nextEvent);
     setParties(nextParties);
+    setSummary(nextSummary);
   }, [eventId]);
 
   useEffect(() => {
@@ -38,8 +41,9 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     Promise.all([
       api<EventDetail>(`/events/${eventId}`),
       api<GuestParty[]>(`/events/${eventId}/guest-parties`),
-    ]).then(([nextEvent, nextParties]) => {
-      if (active) { setEvent(nextEvent); setParties(nextParties); }
+      api<RsvpSummary>(`/events/${eventId}/rsvps/summary`),
+    ]).then(([nextEvent, nextParties, nextSummary]) => {
+      if (active) { setEvent(nextEvent); setParties(nextParties); setSummary(nextSummary); }
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : 'Unable to load guests');
     }).finally(() => { if (active) setLoading(false); });
@@ -131,7 +135,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     <Link className="inline-flex gap-2 items-center text-sm text-[#607966] hover:underline"
       href={`/dashboard/events/${eventId}`}><ArrowLeft size={16}/> Back to event</Link>
     <header className="flex flex-wrap justify-between items-start gap-5 mt-8">
-      <div><p className="eyebrow mb-2">Guest management · Sprint 4</p>
+      <div><p className="eyebrow mb-2">Guest management · Sprint 5</p>
         <h1 className="font-serif text-4xl">Guests for {event.title}</h1>
         <p className="text-[#718276] mt-3">Invite families or individuals, control seats and choose eligible sessions.</p>
       </div>
@@ -172,6 +176,29 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
       </div>
     </section>}
 
+    {summary && <section className="panel p-6 mt-9 space-y-5" aria-label="RSVP overview">
+      <div className="flex justify-between items-center gap-3">
+        <h2 className="font-serif text-2xl">RSVP overview</h2>
+        <button type="button" className="btn-secondary" disabled={busy}
+          onClick={() => void reload()}>Refresh responses</button>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+        <div><strong className="block text-2xl">{summary.invitedParties}</strong> Invited parties</div>
+        <div><strong className="block text-2xl">{summary.attendingParties}</strong> Attending</div>
+        <div><strong className="block text-2xl">{summary.declinedParties}</strong> Declined</div>
+        <div><strong className="block text-2xl">{summary.pendingParties}</strong> Awaiting reply</div>
+      </div>
+      <p className="text-sm text-[#718276]">
+        <strong>{summary.confirmedGuests}</strong> confirmed guests
+        {summary.capacity !== null ? ` · event capacity ${summary.capacity}` : ' · no event capacity limit'}
+      </p>
+      <div className="grid sm:grid-cols-2 gap-2">
+        {summary.sessions.map(s => <div key={s.id} className="rounded-lg border px-3 py-2 text-sm">
+          <strong>{s.title}</strong> · {s.confirmed} confirmed
+          {s.capacity !== null ? ` / ${s.capacity} seats` : ''}
+        </div>)}
+      </div>
+    </section>}
     <section className="mt-10">
       <h2 className="font-serif text-2xl">Guest parties ({parties.length})</h2>
       <p className="text-sm text-[#728274] mt-2">Private links reveal only the named party and the sessions they are invited to.</p>
@@ -180,6 +207,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
         {parties.map(party => {
           const token = linkTokens[party.id];
           const active = !!party.invitation && !party.invitation.revokedAt;
+          const rsvp = summary?.parties.find(item => item.id === party.id);
           const link = token ? invitationUrl(party.id) : '';
           const extras = Math.max(0, party.allowedSeats - party.guests.length);
           return <article key={party.id} className="panel p-6 space-y-4">
@@ -187,6 +215,11 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
               <div>
                 <h3 className="font-serif text-2xl">{party.label}</h3>
                 <p className="text-sm text-[#708176] mt-1">{party.guests.map(g => g.fullName).join(', ')}</p>
+                {rsvp && <p className="text-sm mt-2 font-semibold text-[#396d52]">
+                  RSVP: {rsvp.status === 'PENDING' ? 'Awaiting response'
+                    : rsvp.status === 'ATTENDING' ? `Attending · ${rsvp.confirmedGuests} confirmed`
+                    : 'Unable to attend'}
+                </p>}
                 <p className="text-xs text-[#859285] mt-2">
                   {party.allowedSeats} seats · {extras} additional {extras === 1 ? 'seat' : 'seats'} ·
                   {party.eligibility.length} {party.eligibility.length === 1 ? 'session' : 'sessions'}
