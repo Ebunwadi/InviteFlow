@@ -252,7 +252,7 @@ export class RsvpService {
           await tx.rsvpHistory.create({
             data: {
               partyId: party.id, submissionKey: dto.submissionId,
-              payloadHash: fingerprint, revision: rsvp.revision,
+              payloadHash: fingerprint, revision: result.revision,
               result: result as Prisma.InputJsonValue,
             },
           });
