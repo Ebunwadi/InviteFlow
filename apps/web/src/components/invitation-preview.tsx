@@ -7,7 +7,8 @@ import { INVITATION_TEMPLATES } from '@/lib/design';
 import type { InvitationDraft, InvitationSnapshot } from '@/lib/design';
 
 type PreviewEvent = Pick<InvitationSnapshot['event'], 'title' | 'timezone'>;
-type PreviewSession = InvitationSnapshot['sessions'][number];
+type PreviewSession = Pick<InvitationSnapshot['sessions'][number],
+  'title' | 'startsAt' | 'endsAt' | 'venueName' | 'venueAddress'> & { id?: string };
 
 export function InvitationPreview({ event, sessions, design, animate = true }: {
   event: PreviewEvent;
