@@ -21,6 +21,19 @@ export class EventsService {
     });
   }
 
+  /** Aggregate only this organiser's records for the dashboard cards.
+   * Invitees = named guests, not unclaimed plus-one allowances.
+   * RSVPs = parties with a current response (attending OR declined).
+   */
+  async dashboardSummary(ownerId: string) {
+    const [eventCount, invitedGuests, rsvpResponses] = await Promise.all([
+      this.db.event.count({ where: { ownerId } }),
+      this.db.guest.count({ where: { party: { event: { ownerId } } } }),
+      this.db.rsvp.count({ where: { party: { event: { ownerId } } } }),
+    ]);
+    return { eventCount, invitedGuests, rsvpResponses };
+  }
+
   async one(ownerId: string, eventId: string) {
     const event = await this.db.event.findFirst({
       where: { id: eventId, ownerId },

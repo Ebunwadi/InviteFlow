@@ -8,6 +8,13 @@ import { OrganiserShell } from '@/components/organiser-shell';
 import type { EventSummary } from '@/lib/events';
 import { eventTypeLabel } from '@/lib/events';
 
+/** Counts are scoped by the authenticated organiser in the API. */
+type DashboardSummary = {
+  eventCount: number;
+  invitedGuests: number;
+  rsvpResponses: number;
+};
+
 function EventsOverview() {
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,8 +49,34 @@ function EventsOverview() {
 }
 
 export default function Dashboard() {
-  const [count, setCount] = useState<number | null>(null);
-  useEffect(() => { let active = true; api<EventSummary[]>('/events').then(value => { if (active) setCount(value.length); }).catch(() => {}); return () => { active = false; }; }, []);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [summaryError, setSummaryError] = useState('');
+  const [summaryLoading, setSummaryLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    api<DashboardSummary>('/events/overview')
+      .then(value => { if (active) setSummary(value); })
+      .catch((cause: unknown) => {
+        if (active) setSummaryError(cause instanceof Error ? cause.message : 'Unable to load your totals.');
+      })
+      .finally(() => { if (active) setSummaryLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  // Keep the cards present during loading/errors rather than suggesting that
+  // completed features are still unavailable.
+  const count = (value: number | undefined) =>
+    summaryLoading ? '…' : value === undefined ? '—' : value.toLocaleString('en-GB');
+  const cards = [
+    { icon: CalendarDays, label: 'Your events', value: count(summary?.eventCount),
+      detail: 'Events across your workspace' },
+    { icon: Users, label: 'Invited guests', value: count(summary?.invitedGuests),
+      detail: 'Named guests across all events' },
+    { icon: Heart, label: 'RSVPs', value: count(summary?.rsvpResponses),
+      detail: 'Guest parties that have replied' },
+  ];
+
   return <OrganiserShell>{user => (
     <div className="shell py-12 sm:py-16">
       <div className="eyebrow mb-3 flex items-center gap-2"><LayoutDashboard size={15}/> Organiser dashboard</div>
@@ -51,11 +84,19 @@ export default function Dashboard() {
         <div><h1 className="font-serif text-4xl sm:text-5xl tracking-tight">Hello, {user.displayName.split(' ')[0]} <span className="text-[#bb8b78]">✦</span></h1><p className="text-[#768479] mt-4">Every celebration starts here.</p></div>
         <Link className="btn-primary" href="/dashboard/events/new"><PlusCircle size={18}/> Create event</Link>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-10">
-        {[{icon:CalendarDays,label:'Your events',value:count === null ? '…' : String(count),detail:'Manage ceremonies and sessions'}, {icon:Users,label:'Invited guests',value:'—',detail:'Available in Sprint 4'}, {icon:Heart,label:'RSVPs',value:'—',detail:'Available in Sprint 5'}].map(({icon:Icon,label,value,detail})=> (
-          <div className="panel p-6" key={label}><div className="text-[#749280]"><Icon size={22}/></div><div className="text-sm text-[#697b70] mt-6">{label}</div><div className="font-serif text-4xl mt-2">{value}</div><div className="text-xs text-[#97a198] mt-2">{detail}</div></div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-10" aria-busy={summaryLoading}>
+        {cards.map(({ icon: Icon, label, value, detail }) => (
+          <div className="panel p-6" key={label}>
+            <div className="text-[#749280]"><Icon size={22}/></div>
+            <div className="text-sm text-[#697b70] mt-6">{label}</div>
+            <div className="font-serif text-4xl mt-2">{value}</div>
+            <div className="text-xs text-[#97a198] mt-2">{detail}</div>
+          </div>
         ))}
       </div>
+      {summaryError && <p className="mt-3 text-sm text-red-700" role="alert">
+        Dashboard counts unavailable: {summaryError}. Your event list is still accessible.
+      </p>}
       <div className="mt-12 flex justify-between items-center"><h2 className="font-serif text-3xl">Your events</h2></div>
       <EventsOverview/>
     </div>
