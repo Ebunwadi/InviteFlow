@@ -2,6 +2,7 @@ import {
   BadRequestException, ConflictException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
+import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import type { CreateGuestPartyDto, UpdateGuestPartyDto } from './dto/guest-party.dto';
@@ -104,10 +105,12 @@ export class GuestsService {
     // Attendance is now persisted against named guests and session eligibility.
     // Changing those after an RSVP would silently corrupt confirmed seats.
     // Organiser correction tools arrive in Sprint 6.
-    if (audienceChanged && await this.db.rsvp.count({ where: { partyId } })) {
-      throw new ConflictException('This party has already responded. Guest and seat corrections arrive in Sprint 6');
-    }
     return this.db.$transaction(async tx => {
+      // This read and the membership replacement use serializable isolation.
+      // A concurrent guest RSVP must not race with removal of named invitees.
+      if (audienceChanged && await tx.rsvp.count({ where: { partyId } })) {
+        throw new ConflictException('This party has already responded. Guest and seat corrections arrive in Sprint 6');
+      }
       const updated = await tx.guestParty.updateMany({
         where: { id: partyId, eventId, event: { ownerId, status: { in: ['DRAFT', 'PUBLISHED'] } } },
         data: {
@@ -136,7 +139,7 @@ export class GuestsService {
         });
       }
       return tx.guestParty.findUniqueOrThrow({ where: { id: partyId }, include: partyInclude });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async remove(ownerId: string, eventId: string, partyId: string) {
