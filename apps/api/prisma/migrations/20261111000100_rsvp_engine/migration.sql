@@ -1,10 +1,10 @@
--- Sprint 5 RSVP engine: single party response, named/plus-one attendance,
+-- Sprint 5 Rsvp engine: single party response, named/plus-one attendance,
 -- per-session seats, and append-only idempotency receipts.
-CREATE TYPE "RSVPStatus" AS ENUM ('ATTENDING', 'DECLINED');
+CREATE TYPE "RsvpStatus" AS ENUM ('ATTENDING', 'DECLINED');
 CREATE TABLE "rsvps" (
  "id" TEXT NOT NULL,
  "party_id" TEXT NOT NULL,
- "status" "RSVPStatus" NOT NULL,
+ "status" "RsvpStatus" NOT NULL,
  "revision" INTEGER NOT NULL DEFAULT 1,
  "submitted_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
  "updated_at" TIMESTAMPTZ(6) NOT NULL,
