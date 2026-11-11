@@ -153,6 +153,55 @@ describe('RSVP engine (PostgreSQL)', () => {
     expect((await rsvps.status(fresh.token)).response?.revision).toBe(2);
   });
 
+  it('allows only one concurrent party to claim the final event/session seat', async () => {
+    const tag = randomUUID();
+    const owner = await db.user.create({ data: {
+      email: 'rsvp-concurrent-' + tag + '@example.test',
+      displayName: 'Race Owner', passwordHash: 'fixture-only',
+    } });
+    users.push(owner.id);
+    const event = await events.create(owner.id, {
+      title: 'Limited Dinner', type: 'BIRTHDAY', timezone: 'Europe/London', capacity: 1,
+    });
+    const session = await events.createSession(owner.id, event.id, {
+      title: 'Dinner', startsAt: '2027-09-01T19:00:00Z', capacity: 1,
+    });
+    const first = await guests.create(owner.id, event.id, {
+      label: 'Guest A', guestNames: ['Alice Smith'], allowedSeats: 1,
+      sessionIds: [session.id],
+    });
+    const second = await guests.create(owner.id, event.id, {
+      label: 'Guest B', guestNames: ['Bob Smith'], allowedSeats: 1,
+      sessionIds: [session.id],
+    });
+    await events.publish(owner.id, event.id);
+    await designs.save(owner.id, event.id, {
+      templateKey: 'modern', headline: 'A dinner together',
+      message: 'We would love to celebrate with you.',
+      accentColor: '#315c4a',
+    });
+    await designs.publish(owner.id, event.id);
+    const a = await guests.issue(owner.id, event.id, first.id);
+    const b = await guests.issue(owner.id, event.id, second.id);
+    const replies = await Promise.allSettled([
+      rsvps.submit({
+        token: a.token, submissionId: randomUUID(), expectedRevision: 0,
+        status: 'ATTENDING',
+        attendees: [{ guestId: first.guests[0].id, name: 'Alice Smith', sessionIds: [session.id] }],
+      }),
+      rsvps.submit({
+        token: b.token, submissionId: randomUUID(), expectedRevision: 0,
+        status: 'ATTENDING',
+        attendees: [{ guestId: second.guests[0].id, name: 'Bob Smith', sessionIds: [session.id] }],
+      }),
+    ]);
+    expect(replies.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(replies.filter(result => result.status === 'rejected')).toHaveLength(1);
+    const total = await rsvps.summary(owner.id, event.id);
+    expect(total.confirmedGuests).toBe(1);
+    expect(total.sessions[0].confirmed).toBe(1);
+  });
+
   it('rejects RSVP requests after the configured deadline', async () => {
     const tag = randomUUID();
     const owner = await db.user.create({ data: {
