@@ -67,3 +67,11 @@ not consume any reception seats.
 - Ticket/guest check-in, organiser corrections, comprehensive analytics and CSV
   export are deferred to Sprint 6. More fine-grained permissions and audit
   retention policy should be resolved before public launch.
+
+## Plus-one policy clarification
+
+The number of additional unnamed invitee places is fixed by
+`allowedSeats - namedGuests.length`. A named guest declining does not automatically
+turn that guest's named seat into another plus-one slot. Both the API and guest
+form enforce this limit, while still permitting a named guest to decline any
+eligible session.

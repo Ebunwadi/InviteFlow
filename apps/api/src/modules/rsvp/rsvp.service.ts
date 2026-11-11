@@ -106,6 +106,11 @@ export class RsvpService {
     if (!dto.attendees.length || dto.attendees.length > party.allowedSeats) {
       throw new BadRequestException('Select at least one attendee, within the party seat allowance');
     }
+    // Unused seats reserved for named invitees do NOT become extra plus-one slots.
+    const extraAllowance = Math.max(0, party.allowedSeats - party.guests.length);
+    if (dto.attendees.filter(a => !a.guestId).length > extraAllowance) {
+      throw new BadRequestException('This invitation does not allow that many plus-ones');
+    }
     const named = new Map(party.guests.map(g => [g.id, g.fullName]));
     const allowed = new Set(party.eligibility.map(e => e.sessionId));
     const published = new Set(publishedSessionIds);

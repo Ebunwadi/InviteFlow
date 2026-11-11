@@ -50,7 +50,9 @@ export function RsvpForm({ token, invitation, initial }: {
   }
 
   const selectedCount = named.filter(row => row.selected).length + plusOnes.length;
-  const available = invitation.guestParty.allowedSeats - selectedCount;
+  const extraAllowance = Math.max(0,
+    invitation.guestParty.allowedSeats - invitation.guestParty.members.length);
+  const availablePlusOnes = extraAllowance - plusOnes.length;
   function toggleSession(ids: string[], id: string): string[] {
     return ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id];
   }
@@ -197,8 +199,9 @@ export function RsvpForm({ token, invitation, initial }: {
           </fieldset>
         </div>)}
         <div className="flex flex-wrap items-center gap-4 text-sm">
-          <p>{selectedCount} of {invitation.guestParty.allowedSeats} seats selected</p>
-          <button type="button" className="btn-secondary" disabled={available <= 0} onClick={() => {
+          <p>{selectedCount} of {invitation.guestParty.allowedSeats} seats selected ·
+            {Math.max(0, availablePlusOnes)} additional guest slots remaining</p>
+          <button type="button" className="btn-secondary" disabled={availablePlusOnes <= 0} onClick={() => {
             setPlusOnes(rows => [...rows, { name: '', sessionIds: allSessions }]); edited();
           }}>Add plus-one</button>
         </div>
