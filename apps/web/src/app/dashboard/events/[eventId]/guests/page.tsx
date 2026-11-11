@@ -15,6 +15,8 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [parties, setParties] = useState<GuestParty[]>([]);
   const [summary, setSummary] = useState<RsvpSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState('');
   const [linkTokens, setLinkTokens] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<GuestParty | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -25,30 +27,46 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  // RSVP summary is independently loaded: a failure must never hide the
+  // guest list or silently suppress the entire RSVP overview panel.
+  const loadSummary = useCallback(async () => {
+    setSummaryLoading(true);
+    setSummaryError('');
+    try {
+      const nextSummary = await api<RsvpSummary>(`/events/${eventId}/rsvps/summary`);
+      setSummary(nextSummary);
+    } catch (cause: unknown) {
+      setSummary(null);
+      setSummaryError(cause instanceof Error ? cause.message : 'The RSVP service is unavailable.');
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [eventId]);
+
   const reload = useCallback(async () => {
-    const [nextEvent, nextParties, nextSummary] = await Promise.all([
+    const [nextEvent, nextParties] = await Promise.all([
       api<EventDetail>(`/events/${eventId}`),
       api<GuestParty[]>(`/events/${eventId}/guest-parties`),
-      api<RsvpSummary>(`/events/${eventId}/rsvps/summary`),
     ]);
     setEvent(nextEvent);
     setParties(nextParties);
-    setSummary(nextSummary);
-  }, [eventId]);
+    await loadSummary();
+  }, [eventId, loadSummary]);
 
   useEffect(() => {
     let active = true;
+    // Load event/parties even if the separate RSVP summary endpoint fails.
+    void loadSummary();
     Promise.all([
       api<EventDetail>(`/events/${eventId}`),
       api<GuestParty[]>(`/events/${eventId}/guest-parties`),
-      api<RsvpSummary>(`/events/${eventId}/rsvps/summary`),
-    ]).then(([nextEvent, nextParties, nextSummary]) => {
-      if (active) { setEvent(nextEvent); setParties(nextParties); setSummary(nextSummary); }
+    ]).then(([nextEvent, nextParties]) => {
+      if (active) { setEvent(nextEvent); setParties(nextParties); }
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : 'Unable to load guests');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [eventId]);
+  }, [eventId, loadSummary]);
 
   async function perform(action: () => Promise<void>, success: string) {
     setBusy(true); setError(''); setNotice('');
@@ -176,12 +194,24 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
       </div>
     </section>}
 
-    {summary && <section className="panel p-6 mt-9 space-y-5" aria-label="RSVP overview">
-      <div className="flex justify-between items-center gap-3">
+    <section className="panel p-6 mt-9 space-y-5" aria-label="RSVP overview">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <h2 className="font-serif text-2xl">RSVP overview</h2>
-        <button type="button" className="btn-secondary" disabled={busy}
-          onClick={() => void reload()}>Refresh responses</button>
+        <button type="button" className="btn-secondary" disabled={busy || summaryLoading}
+          onClick={() => void loadSummary()}>
+          {summaryLoading ? 'Loading…' : 'Refresh responses'}
+        </button>
       </div>
+      {summaryLoading && <p role="status" className="text-sm text-[#718276]">
+        Loading RSVP responses…
+      </p>}
+      {!summaryLoading && summaryError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <strong>Could not load RSVP overview.</strong>
+        <p className="mt-2">{summaryError}</p>
+        <p className="mt-2">The guest list is still available. Check the API server logs, make sure the
+          Sprint 5 database migration has run, then select Refresh responses.</p>
+      </div>}
+      {summary && <div className="space-y-5">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
         <div><strong className="block text-2xl">{summary.invitedParties}</strong> Invited parties</div>
         <div><strong className="block text-2xl">{summary.attendingParties}</strong> Attending</div>
@@ -198,7 +228,8 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
           {s.capacity !== null ? ` / ${s.capacity} seats` : ''}
         </div>)}
       </div>
-    </section>}
+      </div>}
+    </section>
     <section className="mt-10">
       <h2 className="font-serif text-2xl">Guest parties ({parties.length})</h2>
       <p className="text-sm text-[#728274] mt-2">Private links reveal only the named party and the sessions they are invited to.</p>
