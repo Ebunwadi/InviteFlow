@@ -126,7 +126,7 @@ function AnalyticsWorkspace({ eventId }: { eventId: string }) {
       href={`/dashboard/events/${eventId}`}><ArrowLeft size={16}/> Back to event</Link>
     <header className="flex flex-wrap justify-between items-start gap-5 mt-8">
       <div>
-        <p className="eyebrow">Analytics & exports · Sprint 6</p>
+        <p className="eyebrow">Event insights</p>
         <h1 className="font-serif text-4xl mt-3">{event.title}</h1>
         <p className="text-[#718276] mt-3">Plan attendance, review replies and manage corrections.</p>
       </div>

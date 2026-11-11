@@ -161,7 +161,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     <Link className="inline-flex gap-2 items-center text-sm text-[#607966] hover:underline"
       href={`/dashboard/events/${eventId}`}><ArrowLeft size={16}/> Back to event</Link>
     <header className="flex flex-wrap justify-between items-start gap-5 mt-8">
-      <div><p className="eyebrow mb-2">Guest management · Sprint 5</p>
+      <div><p className="eyebrow mb-2">Guest management</p>
         <h1 className="font-serif text-4xl">Guests for {event.title}</h1>
         <p className="text-[#718276] mt-3">Invite families or individuals, control seats and choose eligible sessions.</p>
         <Link href={`/dashboard/events/${eventId}/analytics`}
