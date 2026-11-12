@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { invitationToken } from '../guests/invitation-token';
+import { hashInvitationToken, invitationToken } from '../guests/invitation-token';
 import {
   EmailProvider, EmailProviderError, invitationEmail, publicInvitationUrl,
 } from './email-provider';
@@ -85,10 +85,25 @@ export class EmailWorkerService implements OnModuleInit, OnModuleDestroy {
       });
       return;
     }
+    // Validate configuration and the *derived* token before contacting the
+    // email provider. A rotated HMAC secret would otherwise send dead links.
+    // Preflight failures are definite: no external provider call was attempted.
+    let message: ReturnType<typeof invitationEmail>;
     try {
       const token = invitationToken(invitation.id, invitation.nonce);
+      if (hashInvitationToken(token) !== invitation.tokenHash) {
+        throw new Error('INVITATION_SECRET_CHANGED');
+      }
       const url = publicInvitationUrl(token);
-      const message = invitationEmail(delivery.party.event.title, delivery.party.label, url);
+      message = invitationEmail(delivery.party.event.title, delivery.party.label, url);
+    } catch {
+      await this.db.emailDelivery.updateMany({
+        where: { id, status: 'PROCESSING' },
+        data: { status: 'FAILED', leaseUntil: null, errorCode: 'INVALID_INVITATION_CONFIGURATION' },
+      });
+      return;
+    }
+    try {
       const outcome = await this.provider.send({
         idempotencyKey: delivery.id, to: delivery.recipient, ...message,
       });
