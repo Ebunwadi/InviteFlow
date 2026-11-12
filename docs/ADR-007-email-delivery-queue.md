@@ -20,7 +20,7 @@ published design, and an event in PUBLISHED status.
 
 Default mode is `EMAIL_DELIVERY_MODE=preview`. In preview mode the worker
 marks jobs PREVIEWED **without an external network request**; this is not a
-real email. For production sending, use `EMAIL_DELIVERY_MODE=resend` with
+real email. Real sending refuses localhost or non-HTTPS invitation origins. For production sending, use `EMAIL_DELIVERY_MODE=resend` with
 `RESEND_API_KEY`, a verified `EMAIL_FROM` address and HTTPS
 `PUBLIC_WEB_URL`. Turn on `EMAIL_WORKER_ENABLED=true` for one or more
 explicitly configured instances. Secrets are environment variables only,

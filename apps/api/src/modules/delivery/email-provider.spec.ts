@@ -27,6 +27,10 @@ describe('safe invitation email composing and provider defaults', () => {
     expect(() => publicInvitationUrl('abc')).toThrow(/HTTPS/);
     process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
     expect(publicInvitationUrl('abc')).toBe('http://localhost:3000/invite/abc');
+    process.env.EMAIL_DELIVERY_MODE = 'resend';
+    expect(() => publicInvitationUrl('abc')).toThrow(/public HTTPS/);
+    process.env.PUBLIC_WEB_URL = 'https://inviteflow.example';
+    expect(publicInvitationUrl('abc')).toBe('https://inviteflow.example/invite/abc');
   });
 
   it('defaults to preview mode and never fetches a provider URL', async () => {

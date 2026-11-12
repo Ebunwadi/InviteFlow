@@ -17,8 +17,11 @@ export function deliveryMode(): 'preview' | 'resend' {
 export function publicInvitationUrl(token: string): string {
   const configured = process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000';
   const url = new URL(configured);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' &&
-      ['localhost', '127.0.0.1'].includes(url.hostname))) {
+  const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+  if (deliveryMode() === 'resend' && (url.protocol !== 'https:' || local)) {
+    throw new Error('Real email delivery requires a public HTTPS invitation URL');
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
     throw new Error('PUBLIC_WEB_URL must use HTTPS (except for local development)');
   }
   if (url.username || url.password || url.search || url.hash) {
