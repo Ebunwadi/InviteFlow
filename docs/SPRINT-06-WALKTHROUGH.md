@@ -105,3 +105,19 @@ send `status: "DECLINED"` and `attendees: []`.
 No scheduled email or WhatsApp delivery, guest check-in, payments, seating plans
 or automated guest notifications are implemented in Sprint 6. Production
 hardening and retention policies remain future work.
+
+## Response activity chart improvements
+
+The response activity chart now has an explicit **Number of actions** vertical
+axis, counts written above each daily bar, and an always-visible legend:
+green = guest RSVP submissions (including revisions), rose = organiser
+corrections. The two series are stacked so the total bar height is the day's
+combined **actions**. Zero-activity days show no bar instead of a misleading
+minimum-height green line.
+
+Click/tap/focus a date column to view its full UTC date and exact series
+counts in the breakdown panel. The chart scrolls horizontally on small
+screens, and every column has an accessible label/tooltip. These are
+**actions**, not distinct responding guests: the same guest party may submit
+several updates in the 14-day window. Headline response-rate and party-count
+cards continue to use each party's **current** RSVP.

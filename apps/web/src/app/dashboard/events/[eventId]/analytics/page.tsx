@@ -10,6 +10,13 @@ import { api } from '@/lib/api';
 import type { EventDetail } from '@/lib/events';
 import type { CorrectionDetail, CorrectRsvpWrite, RsvpAnalytics } from '@/lib/guests';
 
+/** The API buckets RSVP actions by UTC day; format them consistently in the UI. */
+function formatActivityDate(date: string) {
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(date + 'T12:00:00Z'));
+}
+
 function AnalyticsWorkspace({ eventId }: { eventId: string }) {
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [data, setData] = useState<RsvpAnalytics | null>(null);
@@ -20,6 +27,7 @@ function AnalyticsWorkspace({ eventId }: { eventId: string }) {
   const [detail, setDetail] = useState<CorrectionDetail | null>(null);
   const correctionAnchor = useRef<HTMLDivElement>(null);
   const [fetchingParty, setFetchingParty] = useState<string | null>(null);
+  const [selectedActivityDate, setSelectedActivityDate] = useState<string | null>(null);
 
   // Wait for the correction panel to render, then bring it into view.
   // Target a non-sticky wrapper rather than scrolling to a dynamic child.
@@ -118,7 +126,16 @@ function AnalyticsWorkspace({ eventId }: { eventId: string }) {
     {error || 'Analytics unavailable.'} <button className="underline" type="button"
       onClick={() => void reload()}>Try again</button>
   </p>;
-  const maxActivity = Math.max(1, ...data.activity.map(day => day.submissions + day.corrections));
+  // Keep an explicit integer vertical scale. Do not render non-zero-looking bars
+  // for dates with zero actions, and never imply that submissions = unique guests.
+  const peakActions = Math.max(0, ...data.activity.map(day => day.submissions + day.corrections));
+  const activityStep = Math.max(1, Math.ceil(peakActions / 4));
+  const axisMax = activityStep * 4;
+  const axisTicks = [4, 3, 2, 1, 0].map(n => n * activityStep);
+  const selectedActivity = data.activity.find(day => day.date === selectedActivityDate)
+    ?? data.activity.at(-1);
+  const totalSubmissions = data.activity.reduce((sum, day) => sum + day.submissions, 0);
+  const totalCorrections = data.activity.reduce((sum, day) => sum + day.corrections, 0);
   const responseRate = Math.max(0, Math.min(100, data.responseRate));
 
   return <div className="shell py-10 pb-24">
@@ -189,20 +206,89 @@ function AnalyticsWorkspace({ eventId }: { eventId: string }) {
       </div>
     </section>
 
-    <section className="panel p-6 mt-8">
-      <h2 className="font-serif text-2xl">Response activity — last 14 days</h2>
-      <p className="text-sm mt-2 text-[#829084]">Daily submissions and organiser corrections (UTC).</p>
-      <div className="grid grid-cols-7 sm:grid-cols-14 gap-2 items-end h-44 mt-8">
-        {data.activity.map(day => {
-          const total = day.submissions + day.corrections;
-          return <div key={day.date} className="flex flex-col items-center justify-end h-full gap-2">
-            <div className="w-full max-w-7 bg-[#66937a] rounded-t-sm"
-              style={{ height: `${Math.max(2, (total / maxActivity) * 110)}px` }}
-              role="img" aria-label={`${day.date}: ${day.submissions} submissions, ${day.corrections} corrections`}/>
-            <span className="text-[10px] text-[#738276]">{day.date.slice(5)}</span>
-          </div>;
-        })}
+    <section className="panel p-6 mt-8" aria-labelledby="activity-heading">
+      <h2 className="font-serif text-2xl" id="activity-heading">
+        RSVP activity — last 14 days
+      </h2>
+      <p className="text-sm mt-2 text-[#728276]">
+        Number of RSVP submissions and organiser corrections each day (UTC).
+        Submissions include new replies <strong>and updates</strong>; they are not unique guests.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-5 text-sm">
+        <span className="inline-flex items-center gap-2">
+          <span className="h-3 w-3 rounded-sm bg-[#507c62]" aria-hidden="true"/>
+          Guest RSVP submissions <strong>{totalSubmissions}</strong>
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <span className="h-3 w-3 rounded-sm bg-[#bd8877]" aria-hidden="true"/>
+          Organiser corrections <strong>{totalCorrections}</strong>
+        </span>
       </div>
+
+      <p className="text-xs text-[#728276] mt-5 font-semibold">Number of actions</p>
+      <div className="overflow-x-auto mt-2 pb-2" aria-label="Scrollable 14-day activity chart">
+        <div className="min-w-[730px]">
+          <div className="flex">
+            <div className="relative h-56 w-12 shrink-0" aria-hidden="true">
+              {axisTicks.map((tick, i) => <span key={tick}
+                className="absolute right-3 text-xs text-[#697b70]"
+                style={{ top: `${i * 25}%`, transform: 'translateY(-50%)' }}>
+                {tick}
+              </span>)}
+            </div>
+            <div className="relative h-56 flex-1 border-b border-[#b7c9ba]">
+              {axisTicks.map((tick, i) => <div key={tick} aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 border-t border-[#e8eee8]"
+                style={{ top: `${i * 25}%` }}/>)}
+              <div className="absolute inset-0 grid grid-cols-14 gap-2 px-2">
+                {data.activity.map(day => {
+                  const total = day.submissions + day.corrections;
+                  const selected = selectedActivity?.date === day.date;
+                  const description = `${formatActivityDate(day.date)}: ${day.submissions} guest RSVP submissions or updates, ${day.corrections} organiser corrections; ${total} total actions`;
+                  return <button key={day.date} type="button"
+                    title={description} aria-label={description} aria-pressed={selected}
+                    onClick={() => setSelectedActivityDate(day.date)}
+                    className={`relative flex h-full min-w-0 flex-col items-center justify-end rounded-t-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244f42] ${selected ? 'bg-[#eff5ee]' : 'hover:bg-[#f5f8f4]'}`}>
+                    {total > 0 ? <div className="relative flex w-8 flex-col justify-end rounded-t-sm"
+                      style={{ height: `${(total / axisMax) * 100}%` }}>
+                      <span className="absolute -top-6 inset-x-0 text-center text-xs font-bold text-[#244f42]">
+                        {total}
+                      </span>
+                      {day.corrections > 0 && <div className="w-full bg-[#bd8877] rounded-t-sm"
+                        style={{ height: `${100 * day.corrections / total}%` }}/>}
+                      {day.submissions > 0 && <div className="w-full bg-[#507c62]"
+                        style={{ height: `${100 * day.submissions / total}%` }}/>}
+                    </div> : <span className="mb-1 text-xs text-[#a5b1a8]">0</span>}
+                  </button>;
+                })}
+              </div>
+            </div>
+          </div>
+          <div className="flex mt-2">
+            <div className="w-12 shrink-0"/>
+            <div className="grid flex-1 grid-cols-14 gap-2 px-2">
+              {data.activity.map(day => <span key={day.date}
+                className={`text-center text-[11px] ${selectedActivity?.date === day.date
+                  ? 'font-bold text-[#244f42]' : 'text-[#718276]'}`}>
+                {day.date.slice(5)}
+              </span>)}
+            </div>
+          </div>
+        </div>
+      </div>
+      <p className="text-xs text-[#728276] mt-1">Date (UTC). Select a bar or date column to see the exact daily breakdown.</p>
+      {selectedActivity && <div className="mt-5 rounded-xl border border-[#dce7dc] bg-[#f5f8f4] p-4"
+        aria-live="polite">
+        <p className="font-semibold text-[#244f42]">{formatActivityDate(selectedActivity.date)}</p>
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm mt-2">
+          <span><strong>{selectedActivity.submissions}</strong> guest RSVP submissions / updates</span>
+          <span><strong>{selectedActivity.corrections}</strong> organiser corrections</span>
+          <span><strong>{selectedActivity.submissions + selectedActivity.corrections}</strong> total actions</span>
+        </div>
+      </div>}
+      {peakActions === 0 && <p className="text-sm mt-3 text-[#718276]">
+        No RSVP or correction activity was recorded during these 14 days.
+      </p>}
       <p className="text-xs mt-4 text-[#899488]">{data.activityNote}</p>
     </section>
 
