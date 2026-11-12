@@ -7,6 +7,7 @@ import { EventsModule } from './modules/events/events.module';
 import { DesignsModule } from './modules/design/designs.module';
 import { GuestsModule } from './modules/guests/guests.module';
 import { RsvpModule } from './modules/rsvp/rsvp.module';
+import { EmailDeliveryModule } from './modules/delivery/email-delivery.module';
 import { HealthController } from './modules/health/health.controller';
 
 @Module({
@@ -19,6 +20,7 @@ import { HealthController } from './modules/health/health.controller';
     DesignsModule,
     GuestsModule,
     RsvpModule,
+    EmailDeliveryModule,
   ],
   controllers: [HealthController],
 })

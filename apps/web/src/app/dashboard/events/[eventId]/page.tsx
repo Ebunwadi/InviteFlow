@@ -90,6 +90,9 @@ function EventWorkspace({ eventId }: { eventId: string }) {
         <Link href={`/dashboard/events/${eventId}/design`} className="btn-secondary">Design invitation</Link>
         <Link href={`/dashboard/events/${eventId}/guests`} className="btn-secondary">Manage guests</Link>
         <Link href={`/dashboard/events/${eventId}/analytics`} className="btn-secondary">Analytics &amp; exports</Link>
+        <Link href={`/dashboard/events/${eventId}/email`} className="btn-secondary">
+          Email delivery
+        </Link>
         {isDraft && <button className="btn-primary" type="button" disabled={busy || !event.sessions.length} onClick={()=>void publish()}>Publish event</button>}
         {event.status === 'PUBLISHED' && <button className="btn-secondary" type="button" disabled={busy} onClick={()=>void archive()}>Archive</button>}
         {event.status === 'ARCHIVED' && <button className="btn-primary" type="button" disabled={busy} onClick={()=>void restore()}>Restore event</button>}

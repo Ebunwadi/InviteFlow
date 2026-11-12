@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, BarChart3, ClipboardCopy, MessageCircle, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BarChart3, ClipboardCopy, Mail, MessageCircle, ShieldCheck, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { GuestPartyForm } from '@/components/guest-party-form';
@@ -172,6 +172,10 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
           <BarChart3 size={18} aria-hidden="true"/>
           Analytics &amp; reports
           <ArrowUpRight size={16} aria-hidden="true"/>
+        </Link>
+        <Link href={`/dashboard/events/${eventId}/email`}
+          className="btn-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#31674f] focus-visible:ring-offset-2">
+          <Mail size={18}/> Email delivery <ArrowUpRight size={16}/>
         </Link>
         {!archived && <>
           <button className="btn-primary" type="button" onClick={() => {
