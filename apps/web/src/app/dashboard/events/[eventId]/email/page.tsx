@@ -51,7 +51,9 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
   }, [eventId]);
 
   async function queueEmail(party: GuestParty) {
-    if (!window.confirm(`Queue a private invitation email to ${party.contactEmail}?`)) return;
+    if (!window.confirm(settings?.mode === 'preview'
+      ? `Queue a PREVIEW for ${party.contactEmail}? No email will be sent.`
+      : `Send an actual private invitation email to ${party.contactEmail}?`)) return;
     setBusyId(party.id); setError(''); setNotice('');
     try {
       const id = pending.current[party.id] ?? crypto.randomUUID();
@@ -124,7 +126,8 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
       <div className="space-y-4 mt-5">
         {parties.map(party => {
           const recent = deliveries.find(job => job.partyId === party.id);
-          const active = recent?.status === 'QUEUED' || recent?.status === 'PROCESSING';
+          const active = recent?.status === 'QUEUED' || recent?.status === 'PROCESSING' ||
+            deliveries.some(job => job.partyId === party.id && job.status === 'REVIEW');
           return <article key={party.id} className="panel p-5 flex flex-wrap justify-between items-center gap-4">
             <div className="min-w-0">
               <h3 className="font-serif text-xl">{party.label}</h3>
@@ -144,7 +147,8 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
                 disabled={!!busyId || !!active || event.status !== 'PUBLISHED' ||
                   !party.contactEmail || !party.invitation || !!party.invitation.revokedAt}
                 onClick={() => void queueEmail(party)}>
-                <Send size={16}/> {busyId === party.id ? 'Queuing…' : 'Send email'}
+                <Send size={16}/> {busyId === party.id ? 'Queuing…'
+                  : settings.mode === 'preview' ? 'Queue preview' : 'Send email'}
               </button>
               {recent?.status === 'QUEUED' && <button type="button" className="btn-secondary"
                 disabled={!!busyId} onClick={() => void changeDelivery(recent, 'cancel')}>

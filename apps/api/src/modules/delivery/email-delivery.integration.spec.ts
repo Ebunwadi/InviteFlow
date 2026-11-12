@@ -143,7 +143,15 @@ describe('Invitation email delivery (PostgreSQL)', () => {
       .toBe('REVIEW');
     await expect(service.retry(owner.id, event.id, first.id))
       .rejects.toThrow(ConflictException);
+    await expect(service.queue(owner.id, event.id, party.id, { requestId: randomUUID() }))
+      .rejects.toThrow(ConflictException);
 
+    // Simulate a verified provider-dashboard review by operations. Only after
+    // the ambiguous item is reconciled can another send request be queued.
+    await db.emailDelivery.update({
+      where: { id: first.id },
+      data: { status: 'CANCELLED', errorCode: 'MANUALLY_RECONCILED' },
+    });
     const second = await service.queue(owner.id, event.id, party.id, { requestId: randomUUID() });
     jest.spyOn(provider, 'send').mockRejectedValueOnce(new EmailProviderError(422, 'REJECTED'));
     await worker.processNext();

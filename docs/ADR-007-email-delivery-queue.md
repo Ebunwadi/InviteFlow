@@ -94,3 +94,12 @@ retries must be reviewed carefully.
 Avoid logging raw email request bodies, private URLs, guest names or
 provider responses. The sender domain must be verified with the provider
 before enabling real sending.
+
+## Ambiguous delivery gate
+
+If any email request for a party is in REVIEW, the API rejects new sends to
+that party and the UI disables the send button. A trusted operator must check
+the email provider logs and reconcile the record before sending again. This
+prevents an organiser from accidentally sending a duplicate while the previous
+provider result is unknown. Sprint 8 can add a secured reconciliation flow with
+provider lookup and separately audited operator decisions.

@@ -56,11 +56,13 @@ export class EmailDeliveryService {
     });
     if (already) return already;
     const pending = await this.db.emailDelivery.findFirst({
-      where: { partyId, status: { in: ['QUEUED', 'PROCESSING'] } },
+      where: { partyId, status: { in: ['QUEUED', 'PROCESSING', 'REVIEW'] } },
       select: publicJob,
     });
     if (pending) {
-      throw new ConflictException('An invitation email is already waiting to send for this party');
+      throw new ConflictException(pending.status === 'REVIEW'
+        ? 'A previous send has an uncertain outcome. Check your provider before sending again'
+        : 'An invitation email is already waiting to send for this party');
     }
     try {
       return await this.db.emailDelivery.create({
