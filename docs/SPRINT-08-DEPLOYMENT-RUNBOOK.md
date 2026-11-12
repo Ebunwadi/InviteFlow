@@ -34,7 +34,7 @@ API checks:
 ## Preparation for the Docker reference deployment
 
 1. Provision managed PostgreSQL and a strong, unique DB password. Restrict
-   allowed clients, enable TLS and schedule encrypted backups and snapshot
+   allowed clients, require TLS (prefer sslmode=verify-full) and schedule encrypted backups and snapshot
    retention. Test restoring a backup into staging.
 2. Provision a DNS name such as `inviteflow.example` and an HTTPS reverse
    proxy with a valid certificate. Forward incoming requests to

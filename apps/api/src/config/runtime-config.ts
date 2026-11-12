@@ -43,8 +43,18 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
   }
 
   if (production) {
-    if (!env.DATABASE_URL || !/^postgres(ql)?:\/\//.test(env.DATABASE_URL)) {
-      throw new Error('Production DATABASE_URL is required');
+    let database: URL;
+    try { database = new URL(env.DATABASE_URL ?? ''); }
+    catch { throw new Error('Production DATABASE_URL is required'); }
+    if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
+        !database.hostname || !database.username ||
+        ['localhost', '127.0.0.1', '::1'].includes(database.hostname)) {
+      throw new Error('Production DATABASE_URL must point to a remote PostgreSQL service');
+    }
+    if (!['require', 'verify-ca', 'verify-full'].includes(
+      database.searchParams.get('sslmode') ?? '',
+    )) {
+      throw new Error('Production DATABASE_URL must explicitly require PostgreSQL TLS');
     }
     const secret = env.INVITATION_LINK_SECRET;
     if (!secret || Buffer.byteLength(secret, 'utf8') < 32 ||

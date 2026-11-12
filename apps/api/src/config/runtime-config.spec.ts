@@ -25,6 +25,12 @@ describe('production configuration safety', () => {
       .toThrow(/PUBLIC_WEB_URL/);
     expect(() => validateRuntimeConfig({ ...prod, DATABASE_URL: '' }))
       .toThrow(/DATABASE_URL/);
+    expect(() => validateRuntimeConfig({
+      ...prod, DATABASE_URL: 'postgresql://dev:dev@localhost:5432/inviteflow?sslmode=require',
+    })).toThrow(/remote PostgreSQL/);
+    expect(() => validateRuntimeConfig({
+      ...prod, DATABASE_URL: 'postgresql://prod:secret@db.example:5432/inviteflow',
+    })).toThrow(/PostgreSQL TLS/);
     expect(() => validateRuntimeConfig({ ...prod, INVITATION_LINK_SECRET: 'CHANGE_ME' }))
       .toThrow(/signing secret/);
   });

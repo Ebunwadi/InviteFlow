@@ -34,7 +34,10 @@ Optimisation follows a successful container smoke test. Run as a non-root
 `validateRuntimeConfig()` fails before startup if production is missing
 `DATABASE_URL`, a sufficiently long `INVITATION_LINK_SECRET`, explicit HTTPS
 `FRONTEND_URL` and `PUBLIC_WEB_URL`, valid session timeouts, or supported
-email mode flags. Real email mode additionally requires the Resend key and
+email mode flags. The production database URI must identify a non-loopback
+PostgreSQL host and explicitly request TLS via sslmode=require, verify-ca or
+verify-full (prefer verify-full when the provider supports certificate
+validation). Real email mode additionally requires the Resend key and
 verified `EMAIL_FROM`. The app never emits their values to error logs.
 
 The application uses a host-prefixed, Secure, HttpOnly, SameSite=Lax session
