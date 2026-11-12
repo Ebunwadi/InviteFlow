@@ -99,10 +99,21 @@ export class EmailDeliveryService {
     if (event.status !== 'PUBLISHED') {
       throw new ConflictException('Restore or publish this event first');
     }
+    const candidate = await this.db.emailDelivery.findFirst({
+      where: { id: deliveryId, party: { eventId } },
+      select: { partyId: true },
+    });
+    if (!candidate) throw new NotFoundException('Email delivery not found');
+    const uncertain = await this.db.emailDelivery.count({
+      where: { partyId: candidate.partyId, status: 'REVIEW' },
+    });
+    if (uncertain) {
+      throw new ConflictException('Review the uncertain email outcome before retrying');
+    }
     const job = await this.db.emailDelivery.updateMany({
       where: {
-        id: deliveryId, party: { eventId }, status: 'FAILED',
-        partyId: { not: '' },
+        id: deliveryId, partyId: candidate.partyId,
+        party: { eventId }, status: 'FAILED',
       },
       data: { status: 'QUEUED', attempts: 0, nextAttemptAt: new Date(),
         leaseUntil: null, errorCode: null },
