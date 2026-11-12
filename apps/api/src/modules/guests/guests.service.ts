@@ -151,11 +151,27 @@ export class GuestsService {
 
   async remove(ownerId: string, eventId: string, partyId: string) {
     await this.manageEvent(ownerId, eventId);
-    const result = await this.db.guestParty.deleteMany({
-      where: { id: partyId, eventId, event: { ownerId, status: { in: ['DRAFT', 'PUBLISHED'] } } },
-    });
-    if (!result.count) throw new NotFoundException('Guest party not found');
-    return { deleted: true };
+    try {
+      return await this.db.$transaction(async tx => {
+        const existing = await tx.guestParty.findFirst({
+          where: { id: partyId, eventId, event: { ownerId, status: { in: ['DRAFT', 'PUBLISHED'] } } },
+          select: { id: true },
+        });
+        if (!existing) throw new NotFoundException('Guest party not found');
+        // Never delete confirmed attendance or its audit records as a side effect
+        // of removing an invited party. Organisers should correct the RSVP instead.
+        if (await tx.rsvp.count({ where: { partyId } })) {
+          throw new ConflictException('This party has responded. Correct its RSVP instead of deleting its audit history');
+        }
+        await tx.guestParty.delete({ where: { id: partyId } });
+        return { deleted: true };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Guest list changed concurrently; reload before deleting');
+      }
+      throw error;
+    }
   }
 
   /** CSV import is atomic. One row = one named guest, repeated party names group guests. */

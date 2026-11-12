@@ -7,6 +7,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import { invitationIdFromToken, verifyInvitationToken } from '../guests/invitation-token';
 import type { SubmitRsvpDto } from './dto/submit-rsvp.dto';
+import type { CorrectRsvpDto } from './dto/correct-rsvp.dto';
 
 type RsvpResponse = {
   status: 'ATTENDING' | 'DECLINED';
@@ -92,12 +93,13 @@ export class RsvpService {
 
   /** Validate every requested seat and session against the CURRENT event state. */
   private validateAttendees(
-    dto: SubmitRsvpDto,
+    dto: Pick<SubmitRsvpDto, 'status' | 'attendees'>,
     party: { allowedSeats: number; guests: Array<{ id: string; fullName: string }>;
       eligibility: Array<{ sessionId: string }> },
     sessions: Array<{ id: string; startsAt: Date; capacity: number | null }>,
     publishedSessionIds: string[],
     now: Date,
+    allowStartedSessions = false,
   ): Entry[] {
     if (dto.status === 'DECLINED') {
       if (dto.attendees.length) throw new BadRequestException('Declined responses must not list attendees');
@@ -139,12 +141,79 @@ export class RsvpService {
         if (!allowed.has(id) || !published.has(id) || !session) {
           throw new BadRequestException('A selected session is not available for this invitation');
         }
-        if (session.startsAt <= now) {
+        if (!allowStartedSessions && session.startsAt <= now) {
           throw new ConflictException('A selected session has already started');
         }
       }
       return { guestId: a.guestId ?? null, name, sessionIds: a.sessionIds };
     });
+  }
+
+  /**
+   * Count currently confirmed seats excluding the party being replaced.
+   * Used by both guest submissions and organiser corrections. The surrounding
+   * serializable transaction prevents concurrent requests overbooking seats.
+   */
+  private async assertCapacities(
+    tx: Prisma.TransactionClient,
+    event: { id: string; capacity: number | null;
+      sessions: Array<{ id: string; title: string; capacity: number | null }> },
+    oldId: string | undefined,
+    attendees: Entry[],
+  ) {
+    if (!attendees.length) return;
+    const countedElsewhere = await tx.rsvpAttendee.count({
+      where: {
+        rsvp: { party: { eventId: event.id }, status: 'ATTENDING',
+          ...(oldId ? { id: { not: oldId } } : {}) },
+      },
+    });
+    if (event.capacity !== null && countedElsewhere + attendees.length > event.capacity) {
+      throw new ConflictException('This event has insufficient remaining places');
+    }
+    for (const session of event.sessions) {
+      const requested = attendees.filter(a => a.sessionIds.includes(session.id)).length;
+      if (!requested || session.capacity === null) continue;
+      const acceptedElsewhere = await tx.rsvpSessionAttendance.count({
+        where: {
+          sessionId: session.id,
+          attendee: {
+            rsvp: { status: 'ATTENDING', party: { eventId: event.id },
+              ...(oldId ? { id: { not: oldId } } : {}) },
+          },
+        },
+      });
+      if (acceptedElsewhere + requested > session.capacity) {
+        throw new ConflictException('The session ' + session.title + ' has insufficient remaining places');
+      }
+    }
+  }
+
+  /** Atomically replace one party's current response and its selected seats. */
+  private async writeResponse(
+    tx: Prisma.TransactionClient, partyId: string,
+    old: { id: string; revision: number } | null,
+    status: 'ATTENDING' | 'DECLINED', attendees: Entry[],
+  ): Promise<RsvpResponse> {
+    const saved = old
+      ? await tx.rsvp.update({
+          where: { id: old.id },
+          data: { status, revision: { increment: 1 } },
+        })
+      : await tx.rsvp.create({
+          data: { partyId, status, revision: 1 },
+        });
+    if (old) await tx.rsvpAttendee.deleteMany({ where: { rsvpId: saved.id } });
+    for (const attendee of attendees) {
+      await tx.rsvpAttendee.create({
+        data: {
+          rsvpId: saved.id, guestId: attendee.guestId,
+          fullName: attendee.name, isPlusOne: attendee.guestId === null,
+          attendance: { create: attendee.sessionIds.map(sessionId => ({ sessionId })) },
+        },
+      });
+    }
+    return { status, revision: saved.revision, attendees };
   }
 
   /** Serializable transactions prevent two parties taking the same final seat. */
@@ -178,62 +247,12 @@ export class RsvpService {
           const attendees = this.validateAttendees(
             dto, party, event.sessions, snap.sessions?.map(s => s.id) ?? [], now,
           );
-          if (attendees.length) {
-            const countedElsewhere = await tx.rsvpAttendee.count({
-              where: {
-                rsvp: { party: { eventId: event.id }, status: 'ATTENDING',
-                  ...(old ? { id: { not: old.id } } : {}) },
-              },
-            });
-            if (event.capacity !== null && countedElsewhere + attendees.length > event.capacity) {
-              throw new ConflictException('This event has insufficient remaining places');
-            }
-            // Count each person's place at each session; an attendee may attend several.
-            for (const session of event.sessions) {
-              const requested = attendees.filter(a => a.sessionIds.includes(session.id)).length;
-              if (!requested || session.capacity === null) continue;
-              const acceptedElsewhere = await tx.rsvpSessionAttendance.count({
-                where: {
-                  sessionId: session.id,
-                  attendee: {
-                    rsvp: { status: 'ATTENDING', party: { eventId: event.id },
-                      ...(old ? { id: { not: old.id } } : {}) },
-                  },
-                },
-              });
-              if (acceptedElsewhere + requested > session.capacity) {
-                throw new ConflictException('The session ' + session.title + ' has insufficient remaining places');
-              }
-            }
-          }
-
-          const rsvp = old
-            ? await tx.rsvp.update({
-                where: { id: old.id },
-                data: { status: dto.status, revision: { increment: 1 } },
-              })
-            : await tx.rsvp.create({
-                data: { partyId: party.id, status: dto.status, revision: 1 },
-              });
-          // Replacing the party's attendance is atomic: a failed write rolls back
-          // all deletes, inserts, aggregate counts and history.
-          if (old) await tx.rsvpAttendee.deleteMany({ where: { rsvpId: rsvp.id } });
-          for (const attendee of attendees) {
-            await tx.rsvpAttendee.create({
-              data: {
-                rsvpId: rsvp.id, guestId: attendee.guestId, fullName: attendee.name,
-                isPlusOne: attendee.guestId === null,
-                attendance: { create: attendee.sessionIds.map(sessionId => ({ sessionId })) },
-              },
-            });
-          }
-          const result: RsvpResponse = {
-            status: dto.status, revision: rsvp.revision, attendees,
-          };
+          await this.assertCapacities(tx, event, old?.id, attendees);
+          const result = await this.writeResponse(tx, party.id, old, dto.status, attendees);
           await tx.rsvpHistory.create({
             data: {
               partyId: party.id, submissionKey: dto.submissionId,
-              payloadHash: fingerprint, revision: rsvp.revision,
+              payloadHash: fingerprint, revision: result.revision,
               result: result as Prisma.InputJsonValue,
             },
           });
@@ -269,6 +288,121 @@ export class RsvpService {
       }
     }
     throw new ConflictException('Please retry your RSVP');
+  }
+
+  /** Read a single party's current response and its correction history for the owner. */
+  async partyForCorrection(ownerId: string, eventId: string, partyId: string) {
+    const event = await this.events.one(ownerId, eventId);
+    const party = await this.db.guestParty.findFirst({
+      where: { id: partyId, eventId },
+      include: {
+        guests: { orderBy: { createdAt: 'asc' } },
+        eligibility: { select: { sessionId: true } },
+        rsvp: { include: { attendees: { include: { attendance: true } } } },
+        corrections: {
+          select: { id: true, actorId: true, reason: true, revision: true,
+            recordedAt: true, previous: true, result: true },
+          orderBy: { recordedAt: 'desc' }, take: 20,
+        },
+      },
+    });
+    if (!party) throw new NotFoundException('Guest party not found');
+    return {
+      partyId: party.id, label: party.label, eventStatus: event.status,
+      allowedSeats: party.allowedSeats,
+      members: party.guests.map(g => ({ id: g.id, fullName: g.fullName })),
+      sessions: event.sessions
+        .filter(session => party.eligibility.some(e => e.sessionId === session.id))
+        .map(session => ({ id: session.id, title: session.title, startsAt: session.startsAt })),
+      response: this.serialize(party.rsvp),
+      corrections: party.corrections,
+    };
+  }
+
+  /**
+   * Only authenticated event owners may correct a party. The RSVP deadline and
+   * already-started sessions do not block a justified organiser correction.
+   * All other eligibility, seat and revision limits still apply.
+   */
+  async correct(ownerId: string, eventId: string, partyId: string,
+    dto: CorrectRsvpDto): Promise<RsvpResponse> {
+    await this.events.one(ownerId, eventId);
+    const reason = dto.reason.trim();
+    if (reason.length < 10) throw new BadRequestException('Explain the correction in at least 10 characters');
+    const normalized = {
+      expectedRevision: dto.expectedRevision, status: dto.status, reason,
+      attendees: dto.attendees.map(a => ({
+        guestId: a.guestId ?? null, name: a.name.trim(),
+        sessionIds: [...a.sessionIds].sort(),
+      })).sort((a, b) => (a.guestId ?? a.name).localeCompare(b.guestId ?? b.name)),
+    };
+    const payloadHash = createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await this.db.$transaction(async tx => {
+          const party = await tx.guestParty.findFirst({
+            where: { id: partyId, eventId, event: { ownerId, status: 'PUBLISHED' } },
+            include: {
+              guests: true, eligibility: true,
+              event: { include: { sessions: true } },
+            },
+          });
+          if (!party) throw new NotFoundException('Active guest party not found');
+          const receipt = await tx.rsvpCorrection.findUnique({
+            where: { partyId_requestId: { partyId, requestId: dto.requestId } },
+          });
+          if (receipt) {
+            if (receipt.payloadHash !== payloadHash || receipt.actorId !== ownerId) {
+              throw new ConflictException('Correction ID was already used for another request');
+            }
+            return receipt.result as unknown as RsvpResponse;
+          }
+          const prior = await tx.rsvp.findUnique({
+            where: { partyId }, include: { attendees: { include: { attendance: true } } },
+          });
+          if ((prior?.revision ?? 0) !== dto.expectedRevision) {
+            throw new ConflictException('The party has a newer RSVP. Reload before correcting it');
+          }
+          const attendees = this.validateAttendees(
+            dto, party, party.event.sessions,
+            party.event.sessions.map(session => session.id), new Date(), true,
+          );
+          await this.assertCapacities(tx, party.event, prior?.id, attendees);
+          const previous = this.serialize(prior) ?? {
+            status: 'PENDING', revision: 0, attendees: [],
+          };
+          const result = await this.writeResponse(tx, partyId, prior, dto.status, attendees);
+          await tx.rsvpCorrection.create({
+            data: {
+              partyId, requestId: dto.requestId, payloadHash,
+              actorId: ownerId, reason, revision: result.revision,
+              previous: previous as Prisma.InputJsonValue,
+              result: result as Prisma.InputJsonValue,
+            },
+          });
+          return result;
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2034' && attempt < 2) continue;
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          // A concurrent identical request may already have committed its audit record.
+          const replay = await this.db.rsvpCorrection.findUnique({
+            where: { partyId_requestId: { partyId, requestId: dto.requestId } },
+          });
+          if (replay && replay.actorId === ownerId && replay.payloadHash === payloadHash) {
+            return replay.result as unknown as RsvpResponse;
+          }
+        }
+        if (error instanceof Prisma.PrismaClientKnownRequestError &&
+            (error.code === 'P2034' || error.code === 'P2002')) {
+          throw new ConflictException('Concurrent RSVP change. Reload and retry');
+        }
+        throw error;
+      }
+    }
+    throw new ConflictException('Please retry the organiser correction');
   }
 
   /** Organiser-only summary, never available from guest bearer URLs. */

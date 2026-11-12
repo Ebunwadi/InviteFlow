@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, ClipboardCopy, MessageCircle, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BarChart3, ClipboardCopy, MessageCircle, ShieldCheck, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { GuestPartyForm } from '@/components/guest-party-form';
@@ -161,18 +161,28 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     <Link className="inline-flex gap-2 items-center text-sm text-[#607966] hover:underline"
       href={`/dashboard/events/${eventId}`}><ArrowLeft size={16}/> Back to event</Link>
     <header className="flex flex-wrap justify-between items-start gap-5 mt-8">
-      <div><p className="eyebrow mb-2">Guest management · Sprint 5</p>
+      <div><p className="eyebrow mb-2">Guest management</p>
         <h1 className="font-serif text-4xl">Guests for {event.title}</h1>
         <p className="text-[#718276] mt-3">Invite families or individuals, control seats and choose eligible sessions.</p>
       </div>
-      {!archived && <div className="flex flex-wrap gap-3">
-        <button className="btn-primary" type="button" onClick={() => {
-          setEditing(null); setFormOpen(true); setCsvOpen(false);
-        }}><Users size={17}/> Add party</button>
-        <button className="btn-secondary" type="button" onClick={() => { setCsvOpen(v => !v); setFormOpen(false); }}>
-          Import CSV
-        </button>
-      </div>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Link href={`/dashboard/events/${eventId}/analytics`}
+          className="btn-secondary inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#31674f] focus-visible:ring-offset-2"
+          aria-label="Open event analytics, CSV exports and RSVP corrections">
+          <BarChart3 size={18} aria-hidden="true"/>
+          Analytics &amp; reports
+          <ArrowUpRight size={16} aria-hidden="true"/>
+        </Link>
+        {!archived && <>
+          <button className="btn-primary" type="button" onClick={() => {
+            setEditing(null); setFormOpen(true); setCsvOpen(false);
+          }}><Users size={17}/> Add party</button>
+          <button className="btn-secondary" type="button"
+            onClick={() => { setCsvOpen(v => !v); setFormOpen(false); }}>
+            Import CSV
+          </button>
+        </>}
+      </div>
     </header>
     {error && <p role="alert" className="mt-5 text-red-700">{error}</p>}
     {notice && <p role="status" className="mt-5 text-[#365f4c]">{notice}</p>}

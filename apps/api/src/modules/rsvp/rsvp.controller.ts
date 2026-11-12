@@ -1,11 +1,14 @@
 import {
-  Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards,
+  Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, Res, UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { SessionGuard } from '../auth/session.guard';
 import type { RequestWithUser } from '../auth/session.guard';
 import { RsvpService } from './rsvp.service';
 import { RsvpTokenDto, SubmitRsvpDto } from './dto/submit-rsvp.dto';
+import { CorrectRsvpDto } from './dto/correct-rsvp.dto';
+import { RsvpReportsService } from './rsvp-reports.service';
 
 @Controller('public/rsvp')
 @UseGuards(ThrottlerGuard)
@@ -30,10 +33,47 @@ export class PublicRsvpController {
 @Controller('events/:eventId/rsvps')
 @UseGuards(SessionGuard)
 export class OrganiserRsvpController {
-  constructor(private readonly service: RsvpService) {}
+  constructor(
+    private readonly service: RsvpService,
+    private readonly reports: RsvpReportsService,
+  ) {}
 
   @Get('summary')
   summary(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
     return this.service.summary(req.user.id, eventId);
+  }
+
+  @Get('analytics')
+  analytics(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
+    return this.reports.analytics(req.user.id, eventId);
+  }
+
+  @Get('export/:kind')
+  async exportCsv(
+    @Req() req: RequestWithUser, @Param('eventId') eventId: string,
+    @Param('kind') kind: string, @Res({ passthrough: true }) response: Response,
+  ) {
+    const csv = await this.reports.exportCsv(req.user.id, eventId, kind);
+    response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    // The filename is independent of user-supplied text.
+    response.setHeader('Content-Disposition',
+      `attachment; filename="inviteflow-${eventId.slice(0, 8)}-${kind}.csv"`);
+    return csv;
+  }
+
+  @Get('parties/:partyId')
+  correctionDetail(@Req() req: RequestWithUser,
+    @Param('eventId') eventId: string, @Param('partyId') partyId: string) {
+    return this.service.partyForCorrection(req.user.id, eventId, partyId);
+  }
+
+  @Post('parties/:partyId/corrections')
+  @HttpCode(HttpStatus.OK)
+  correct(@Req() req: RequestWithUser,
+    @Param('eventId') eventId: string, @Param('partyId') partyId: string,
+    @Body() dto: CorrectRsvpDto) {
+    return this.service.correct(req.user.id, eventId, partyId, dto);
   }
 }

@@ -69,3 +69,35 @@ export type RsvpSummary = {
     revision: number; confirmedGuests: number;
   }>;
 };
+
+/** Aggregate organiser analytics returned by the owner-guarded API. */
+export type RsvpAnalytics = RsvpSummary & {
+  responseRate: number;
+  remainingEventCapacity: number | null;
+  sessionOccupancy: Array<{
+    id: string; title: string; confirmed: number; capacity: number | null; percentage: number | null;
+  }>;
+  correctionCount: number;
+  activity: Array<{ date: string; submissions: number; corrections: number }>;
+  activityNote: string;
+};
+export type CorrectionDetail = {
+  partyId: string;
+  label: string;
+  eventStatus: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+  allowedSeats: number;
+  members: Array<{ id: string; fullName: string }>;
+  sessions: Array<{ id: string; title: string; startsAt: string }>;
+  response: RsvpResponse | null;
+  corrections: Array<{
+    id: string; actorId: string; reason: string; revision: number;
+    recordedAt: string; previous: RsvpResponse; result: RsvpResponse;
+  }>;
+};
+export type CorrectRsvpWrite = {
+  requestId: string;
+  expectedRevision: number;
+  status: 'ATTENDING' | 'DECLINED';
+  attendees: Array<{ guestId?: string; name: string; sessionIds: string[] }>;
+  reason: string;
+};
