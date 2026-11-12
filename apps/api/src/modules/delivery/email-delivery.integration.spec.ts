@@ -109,6 +109,24 @@ describe('Invitation email delivery (PostgreSQL)', () => {
     await worker.processNext();
     expect((await db.emailDelivery.findUniqueOrThrow({ where: { id: oldRecipient.id } })).status)
       .toBe('CANCELLED');
+
+    // Rotating the HMAC signing key without reissuing invitations would create
+    // invalid guest links. The worker must fail BEFORE any provider call.
+    const rotated = await service.queue(owner.id, event.id, party.id, {
+      requestId: randomUUID(),
+    });
+    const previousKey = process.env.INVITATION_LINK_SECRET;
+    const sendsSoFar = spy.mock.calls.length;
+    try {
+      process.env.INVITATION_LINK_SECRET = 'another-sprint-seven-test-only-signing-secret-654321';
+      await worker.processNext();
+      const result = await db.emailDelivery.findUniqueOrThrow({ where: { id: rotated.id } });
+      expect(result.status).toBe('FAILED');
+      expect(result.errorCode).toBe('INVALID_INVITATION_CONFIGURATION');
+      expect(spy.mock.calls).toHaveLength(sendsSoFar);
+    } finally {
+      process.env.INVITATION_LINK_SECRET = previousKey;
+    }
   });
 
   it('never retries ambiguous sends; definite provider failures can be retried', async () => {
