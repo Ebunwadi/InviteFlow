@@ -37,8 +37,10 @@ API checks:
    allowed clients, require TLS (prefer sslmode=verify-full) and schedule encrypted backups and snapshot
    retention. Test restoring a backup into staging.
 2. Provision a DNS name such as `inviteflow.example` and an HTTPS reverse
-   proxy with a valid certificate. Forward incoming requests to
-   `127.0.0.1:3000`. Do **not** expose the NestJS API or database publicly.
+   proxy with a valid certificate and HSTS. Forward incoming requests to
+   `127.0.0.1:3000`. **Disable or redact full request URLs** in the reverse
+   proxy and load-balancer access logs, especially `/invite/:token`.
+   Do **not** expose the NestJS API or database publicly.
 3. Copy `deploy/production.env.example` into a protected **outside-repo**
    environment file. Set real values, including a 48-byte random invitation
    signing secret. Restrict file permissions and never commit it.

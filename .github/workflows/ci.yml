@@ -49,7 +49,7 @@ jobs:
         run: npm run build
         env:
           DATABASE_URL: postgresql://inviteflow:dev@localhost:5432/inviteflow
-          API_INTERNAL_URL: http://localhost:8001
+          API_INTERNAL_URL: http://api:8001
 
   container-build:
     name: Docker deployment build and smoke

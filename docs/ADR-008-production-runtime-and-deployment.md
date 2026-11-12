@@ -91,3 +91,19 @@ The following decisions and controls are still required:
 - `deploy/Dockerfile`
 - `compose.production.yml`
 - `docs/SPRINT-08-DEPLOYMENT-RUNBOOK.md`
+
+## Browser-facing security headers
+
+The Next.js frontend now sets noindex/no-store/no-referrer for private
+invitations and no-store/noindex for organiser dashboards. General pages use
+X-Frame-Options DENY, nosniff and restrictive browser feature permissions.
+TLS/HSTS and redaction of the reverse-proxy **request URI** must be enforced
+at the edge: a default access log containing `/invite/{token}` would leak
+the bearer credential, even if application logs do not.
+
+A strict nonce-based Content-Security-Policy is deferred until all frontend
+inline styles and dependencies have been audited. Do not add an untested CSP
+just to tick a compliance box.
+
+For production builds, `API_INTERNAL_URL` is required explicitly: a missing
+setting must not silently embed a localhost backend into the Next.js artifact.
