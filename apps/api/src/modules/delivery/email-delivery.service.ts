@@ -1,0 +1,111 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { isEmail } from 'class-validator';
+import { Prisma } from '../../generated/prisma/client';
+import { PrismaService } from '../../database/prisma.service';
+import { EventsService } from '../events/events.service';
+import type { QueueEmailDto } from './dto/queue-email.dto';
+import { deliveryMode } from './email-provider';
+
+/** Do not return private invitation tokens, token hashes or provider credentials. */
+const publicJob = {
+  id: true, partyId: true, recipient: true, status: true,
+  attempts: true, nextAttemptAt: true, providerId: true,
+  errorCode: true, acceptedAt: true, createdAt: true,
+} as const;
+
+@Injectable()
+export class EmailDeliveryService {
+  constructor(private readonly db: PrismaService, private readonly events: EventsService) {}
+
+  async settings(ownerId: string, eventId: string) {
+    await this.events.one(ownerId, eventId);
+    return {
+      mode: deliveryMode(),
+      workerEnabled: process.env.EMAIL_WORKER_ENABLED === 'true',
+    };
+  }
+
+  async list(ownerId: string, eventId: string) {
+    await this.events.one(ownerId, eventId);
+    return this.db.emailDelivery.findMany({
+      where: { party: { eventId } }, select: publicJob,
+      orderBy: { createdAt: 'desc' }, take: 200,
+    });
+  }
+
+  async queue(ownerId: string, eventId: string, partyId: string, dto: QueueEmailDto) {
+    const event = await this.events.one(ownerId, eventId);
+    if (event.status !== 'PUBLISHED') {
+      throw new ConflictException('Publish the event before sending invitations');
+    }
+    const party = await this.db.guestParty.findFirst({
+      where: { id: partyId, eventId },
+      include: { invitation: true },
+    });
+    if (!party) throw new NotFoundException('Guest party not found');
+    const invitation = party.invitation;
+    if (!invitation || invitation.revokedAt) {
+      throw new ConflictException('Generate a current private invitation link first');
+    }
+    if (!party.contactEmail || !isEmail(party.contactEmail)) {
+      throw new ConflictException('Add a valid contact email to this guest party');
+    }
+    const already = await this.db.emailDelivery.findUnique({
+      where: { partyId_requestId: { partyId, requestId: dto.requestId } },
+      select: publicJob,
+    });
+    if (already) return already;
+    const pending = await this.db.emailDelivery.findFirst({
+      where: { partyId, status: { in: ['QUEUED', 'PROCESSING'] } },
+      select: publicJob,
+    });
+    if (pending) {
+      throw new ConflictException('An invitation email is already waiting to send for this party');
+    }
+    try {
+      return await this.db.emailDelivery.create({
+        data: {
+          partyId, requestId: dto.requestId, requestedById: ownerId,
+          recipient: party.contactEmail.toLowerCase(), invitationHash: invitation.tokenHash,
+        }, select: publicJob,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const replay = await this.db.emailDelivery.findUnique({
+          where: { partyId_requestId: { partyId, requestId: dto.requestId } },
+          select: publicJob,
+        });
+        if (replay) return replay;
+      }
+      throw error;
+    }
+  }
+
+  async cancel(ownerId: string, eventId: string, deliveryId: string) {
+    await this.events.one(ownerId, eventId);
+    const job = await this.db.emailDelivery.updateMany({
+      where: { id: deliveryId, party: { eventId }, status: 'QUEUED' },
+      data: { status: 'CANCELLED' },
+    });
+    if (!job.count) throw new ConflictException('Only queued emails can be cancelled');
+    return { cancelled: true };
+  }
+
+  /** Only definite failures may be retried. REVIEW requires checking with the provider. */
+  async retry(ownerId: string, eventId: string, deliveryId: string) {
+    const event = await this.events.one(ownerId, eventId);
+    if (event.status !== 'PUBLISHED') {
+      throw new ConflictException('Restore or publish this event first');
+    }
+    const job = await this.db.emailDelivery.updateMany({
+      where: {
+        id: deliveryId, party: { eventId }, status: 'FAILED',
+        partyId: { not: '' },
+      },
+      data: { status: 'QUEUED', attempts: 0, nextAttemptAt: new Date(),
+        leaseUntil: null, errorCode: null },
+    });
+    if (!job.count) throw new ConflictException('Only definitively failed emails can be retried');
+    return { queued: true };
+  }
+}
