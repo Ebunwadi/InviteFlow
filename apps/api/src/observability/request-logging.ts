@@ -12,6 +12,9 @@ export function requestLogging(req: Request, res: Response, next: NextFunction):
     ? incoming : randomUUID();
   const start = performance.now();
   res.setHeader('X-Request-Id', requestId);
+  // API responses may include guest names, private RSVP data and sessions.
+  // Never allow shared caches to store these responses.
+  res.setHeader('Cache-Control', 'private, no-store');
   res.once('finish', () => {
     const elapsedMs = Math.round(performance.now() - start);
     // Health probes are frequent, so only log them on errors.

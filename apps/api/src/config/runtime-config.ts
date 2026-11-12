@@ -22,8 +22,8 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
   }
   const idleDays = Number(env.SESSION_DAYS ?? 7);
   const maxDays = Number(env.SESSION_MAX_DAYS ?? 30);
-  if (!Number.isFinite(idleDays) || idleDays <= 0 || idleDays > 30 ||
-      !Number.isFinite(maxDays) || maxDays < idleDays || maxDays > 90) {
+  if (!Number.isInteger(idleDays) || idleDays < 1 || idleDays > 30 ||
+      !Number.isInteger(maxDays) || maxDays < 7 || maxDays < idleDays || maxDays > 90) {
     throw new Error('Invalid session lifetime configuration');
   }
   if (!production && mode !== 'resend') return;

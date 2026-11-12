@@ -35,6 +35,10 @@ describe('production configuration safety', () => {
       .toThrow(/EMAIL_WORKER_ENABLED/);
     expect(() => validateRuntimeConfig({ ...prod, SESSION_DAYS: '100' }))
       .toThrow(/session lifetime/);
+    expect(() => validateRuntimeConfig({ ...prod, SESSION_DAYS: '2.5' }))
+      .toThrow(/session lifetime/);
+    expect(() => validateRuntimeConfig({ ...prod, SESSION_MAX_DAYS: '5' }))
+      .toThrow(/session lifetime/);
   });
   it('requires provider config and public HTTPS for real sending', () => {
     expect(() => validateRuntimeConfig({
