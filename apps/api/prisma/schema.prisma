@@ -168,6 +168,7 @@ model GuestParty {
   rsvp          Rsvp?
   rsvpHistory   RsvpHistory[]
   corrections   RsvpCorrection[]
+  emailDeliveries EmailDelivery[]
 
   @@index([eventId, createdAt])
   @@map("guest_parties")
@@ -301,4 +302,41 @@ model RsvpCorrection {
   @@unique([partyId, requestId])
   @@index([partyId, recordedAt])
   @@map("rsvp_corrections")
+}
+
+
+enum EmailDeliveryStatus {
+  QUEUED
+  PROCESSING
+  PREVIEWED
+  ACCEPTED
+  FAILED
+  REVIEW
+  CANCELLED
+}
+
+/// Immutable intent to email one party's invitation. No raw bearer token stored.
+/// ACCEPTED means the provider accepted the email, NOT that the mailbox delivered it.
+model EmailDelivery {
+  id             String              @id @default(uuid())
+  partyId        String              @map("party_id")
+  requestId      String              @map("request_id") @db.Uuid
+  requestedById  String              @map("requested_by_id")
+  invitationHash String              @map("invitation_hash") @db.Char(64)
+  recipient      String              @db.VarChar(320)
+  status         EmailDeliveryStatus @default(QUEUED)
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil     DateTime?           @map("lease_until") @db.Timestamptz(6)
+  providerId     String?             @map("provider_id") @db.VarChar(120)
+  errorCode      String?             @map("error_code") @db.VarChar(120)
+  acceptedAt     DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  party          GuestParty          @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@unique([partyId, requestId])
+  @@index([status, nextAttemptAt])
+  @@index([partyId, createdAt])
+  @@map("email_deliveries")
 }
