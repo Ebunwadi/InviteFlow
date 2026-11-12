@@ -6,12 +6,18 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import type { Request, Response, NextFunction } from 'express';
 import { AppModule } from './app.module';
+import { validateRuntimeConfig } from './config/runtime-config';
+import { requestLogging } from './observability/request-logging';
 
 async function bootstrap(): Promise<void> {
+  // Validate before accepting requests or establishing DB connections.
+  validateRuntimeConfig();
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks(); // Allow graceful SIGTERM shutdown in containers.
   app.setGlobalPrefix('api/v1');
   app.use(helmet());
   app.use(cookieParser());
+  app.use(requestLogging);
   const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
 
   // API is proxied by Next.js on the same browser origin. For direct API calls,
