@@ -37,6 +37,8 @@ jobs:
           DATABASE_URL: postgresql://inviteflow:dev@localhost:5432/inviteflow
       - name: Typecheck
         run: npm run typecheck
+        env:
+          API_INTERNAL_URL: http://api:8001
       - name: Lint
         run: npm run lint
       - name: Unit tests
