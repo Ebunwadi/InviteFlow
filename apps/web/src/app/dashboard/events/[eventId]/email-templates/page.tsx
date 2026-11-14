@@ -128,7 +128,9 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
       );
       setTemplates(updated); setDraft(created); setPurpose(created.purpose);
       setDirty(false); setCreateOpen(false); setNewName('');
-      setNotice('Created "' + created.name + '". Select "Use for sending" to activate it.');
+      setNotice(created.isActive
+        ? 'Created "' + created.name + '" and made it active.'
+        : 'Created "' + created.name + '". Select "Use for sending" to activate it.');
       try { setPreview(await previewRequest(created)); }
       catch { setPreview(null); }
     } catch (cause: unknown) {
@@ -222,7 +224,9 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
         saved,
       ]);
       setDraft(saved); setDirty(false);
-      setNotice('Template v' + saved.version + ' saved. New invitation emails will use it.');
+      setNotice(saved.isActive
+        ? 'Template v' + saved.version + ' saved. New emails will use this design.'
+        : 'Template v' + saved.version + ' saved. Activate it to use for new emails.');
       // Preview failure after a successful save must NOT appear as a failed
       // save, which could encourage accidental duplicate versions.
       try { setPreview(await previewRequest(saved)); }
