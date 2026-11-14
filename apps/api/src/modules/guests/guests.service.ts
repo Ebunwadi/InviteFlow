@@ -95,7 +95,9 @@ export class GuestsService {
     const names = dto.guestNames ?? party.guests.map(guest => guest.fullName);
     const seats = dto.allowedSeats ?? party.allowedSeats;
     this.validateNames(names, seats);
-    this.validateContacts(dto.contactPhone ?? party.contactPhone, dto.contactEmail ?? party.contactEmail);
+    // Validate normalized input, matching the trimmed/lowercased values persisted below.
+    this.validateContacts(dto.contactPhone?.trim() ?? party.contactPhone,
+      dto.contactEmail?.trim() ?? party.contactEmail);
     if (dto.sessionIds !== undefined) {
       this.validateSessions(event.sessions.map(s => s.id), dto.sessionIds);
     }
