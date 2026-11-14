@@ -11,10 +11,11 @@ type PlusOne = { name: string; sessionIds: string[] };
  * Every RSVP is party-scoped: named members may attend independently, and
  * extra guests consume their own seats. Session selections are per attendee.
  */
-export function RsvpForm({ token, invitation, initial }: {
+export function RsvpForm({ token, invitation, initial, onResponseChange }: {
   token: string;
   invitation: PublicInvitation;
   initial: RsvpState;
+  onResponseChange?: (response: RsvpResponse | null) => void;
 }) {
   const allSessions = invitation.sessions.map(session => session.id);
   const [decision, setDecision] = useState<'ATTENDING' | 'DECLINED'>(
@@ -89,7 +90,8 @@ export function RsvpForm({ token, invitation, initial }: {
           status: decision, attendees,
         }),
       });
-      setResponse(saved); setChanged(false); submissionId.current = null;
+      setResponse(saved); onResponseChange?.(saved);
+      setChanged(false); submissionId.current = null;
       setNotice(saved.status === 'DECLINED'
         ? 'Your response has been saved. Thank you for letting the organiser know.'
         : 'Your attendance has been confirmed! Thank you for responding.');
@@ -103,7 +105,7 @@ export function RsvpForm({ token, invitation, initial }: {
       const state = await api<RsvpState>('/public/rsvp/status', {
         method: 'POST', body: JSON.stringify({ token }),
       });
-      setResponse(state.response);
+      setResponse(state.response); onResponseChange?.(state.response);
       setDecision(state.response?.status ?? 'ATTENDING');
       setNamed(invitation.guestParty.members.map(member => {
         const saved = state.response?.attendees.find(a => a.guestId === member.id);

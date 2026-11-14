@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Res, UseGuards } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
-import type {
+import {
   GuestNotificationTokenDto, SubscribeGuestNotificationsDto,
 } from './dto/notification-preferences.dto';
 import { GuestNotificationsService } from './guest-notifications.service';
