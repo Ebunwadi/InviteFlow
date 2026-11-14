@@ -54,6 +54,21 @@ describe('production configuration safety', () => {
     expect(() => validateRuntimeConfig({ ...prod, SESSION_MAX_DAYS: '5' }))
       .toThrow(/session lifetime/);
   });
+  it('allows Gmail SMTP only in development with explicit credentials and HTTPS', () => {
+    const gmail = {
+      NODE_ENV: 'development', EMAIL_DELIVERY_MODE: 'gmail',
+      GMAIL_SMTP_USER: 'sender@gmail.com',
+      GMAIL_SMTP_APP_PASSWORD: '1234567890123456',
+      PUBLIC_WEB_URL: 'https://inviteflow.example',
+    };
+    expect(() => validateRuntimeConfig(gmail)).not.toThrow();
+    expect(() => validateRuntimeConfig({ ...gmail, PUBLIC_WEB_URL: 'http://localhost:3000' }))
+      .toThrow(/PUBLIC_WEB_URL/);
+    expect(() => validateRuntimeConfig({ ...gmail, GMAIL_SMTP_APP_PASSWORD: '' }))
+      .toThrow(/GMAIL_SMTP_APP_PASSWORD/);
+    expect(() => validateRuntimeConfig({ ...prod, EMAIL_DELIVERY_MODE: 'gmail' }))
+      .toThrow(/only supported for local/);
+  });
   it('requires provider config and public HTTPS for real sending', () => {
     expect(() => validateRuntimeConfig({
       ...prod, EMAIL_DELIVERY_MODE: 'resend', RESEND_API_KEY: 'key',

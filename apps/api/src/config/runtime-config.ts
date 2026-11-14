@@ -10,8 +10,11 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
   }
 
   const mode = env.EMAIL_DELIVERY_MODE ?? 'preview';
-  if (!['preview', 'resend'].includes(mode)) {
-    throw new Error('EMAIL_DELIVERY_MODE must be preview or resend');
+  if (!['preview', 'resend', 'gmail'].includes(mode)) {
+    throw new Error('EMAIL_DELIVERY_MODE must be preview, resend or gmail');
+  }
+  if (mode === 'gmail' && production) {
+    throw new Error('Gmail SMTP is only supported for local/staging testing');
   }
   if (env.EMAIL_WORKER_ENABLED && !['true', 'false'].includes(env.EMAIL_WORKER_ENABLED)) {
     throw new Error('EMAIL_WORKER_ENABLED must be true or false');
@@ -26,7 +29,7 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
       !Number.isInteger(maxDays) || maxDays < 7 || maxDays < idleDays || maxDays > 90) {
     throw new Error('Invalid session lifetime configuration');
   }
-  if (!production && mode !== 'resend') return;
+  if (!production && mode === 'preview') return;
 
   function origin(name: 'FRONTEND_URL' | 'PUBLIC_WEB_URL'): URL {
     let parsed: URL;
@@ -69,10 +72,12 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
       throw new Error('Production ACCOUNT_ACTION_SECRET must be an independent 32+ byte secret');
     }
   }
-  if (mode === 'resend') {
-    origin('PUBLIC_WEB_URL');
-    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
-      throw new Error('Real email sending requires RESEND_API_KEY and EMAIL_FROM');
-    }
+  if (mode !== 'preview') origin('PUBLIC_WEB_URL');
+  if (mode === 'resend' && (!env.RESEND_API_KEY || !env.EMAIL_FROM)) {
+    throw new Error('Real email sending requires RESEND_API_KEY and EMAIL_FROM');
+  }
+  if (mode === 'gmail' && (!/^[a-z0-9.+_-]+@gmail\\.com$/i.test(env.GMAIL_SMTP_USER ?? '') ||
+      (env.GMAIL_SMTP_APP_PASSWORD ?? '').replace(/\\s+/g, '').length < 16)) {
+    throw new Error('Gmail SMTP requires GMAIL_SMTP_USER and GMAIL_SMTP_APP_PASSWORD');
   }
 }
