@@ -1,4 +1,4 @@
-export type EmailTemplatePurpose = 'INVITATION' | 'REMINDER' | 'EVENT_UPDATE' | 'CUSTOM';
+export type EmailTemplatePurpose = 'INVITATION' | 'REMINDER' | 'EVENT_UPDATE' | 'GUEST_CONFIRMATION' | 'GUEST_WELCOME' | 'CUSTOM';
 export type EmailTemplateLayout = 'CLASSIC' | 'MINIMAL' | 'ELEGANT';
 
 export type EmailTemplateData = {
@@ -46,13 +46,25 @@ export const TEMPLATE_PURPOSES: Array<{
     description: 'Schedule or venue updates — delivery in a later sprint',
     activeNow: false,
   },
+  {
+    key: 'GUEST_CONFIRMATION', name: 'Guest email confirmation',
+    description: 'Sent to a guest requesting event notifications',
+    activeNow: true,
+  },
+  {
+    key: 'GUEST_WELCOME', name: 'Guest welcome',
+    description: 'Sent after confirming notification preferences',
+    activeNow: true,
+  },
 ];
 export const EMAIL_VARIABLES = [
   { variable: '{{guest_name}}', description: 'Party or guest name' },
   { variable: '{{event_name}}', description: 'Event title' },
   { variable: '{{event_date}}', description: 'First session date' },
   { variable: '{{venue_name}}', description: 'First session venue' },
-  { variable: '{{invitation_link}}', description: 'Private link (message/footer only)' },
+  { variable: '{{invitation_link}}', description: 'Private action link (message/footer only)' },
+  { variable: '{{action_link}}', description: 'Private button link for this email type' },
+  { variable: '{{expires_in}}', description: 'Security email link lifetime' },
 ] as const;
 
 

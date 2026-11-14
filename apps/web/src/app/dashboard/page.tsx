@@ -84,6 +84,11 @@ export default function Dashboard() {
         <div><h1 className="font-serif text-4xl sm:text-5xl tracking-tight">Hello, {user.displayName.split(' ')[0]} <span className="text-[#bb8b78]">✦</span></h1><p className="text-[#768479] mt-4">Every celebration starts here.</p></div>
         <Link className="btn-primary" href="/dashboard/events/new"><PlusCircle size={18}/> Create event</Link>
       </div>
+      <div className="mt-7">
+        <Link className="btn-secondary" href="/dashboard/account/email-templates">
+          Configure account emails · Verification & password recovery
+        </Link>
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-10" aria-busy={summaryLoading}>
         {cards.map(({ icon: Icon, label, value, detail }) => (
           <div className="panel p-6" key={label}>
