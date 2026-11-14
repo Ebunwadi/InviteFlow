@@ -10,10 +10,12 @@ import { SessionForm } from '@/components/session-form';
 import { api } from '@/lib/api';
 import { eventDate, eventTypeLabel } from '@/lib/events';
 import type { EventDetail, EventSession, EventWrite, SessionWrite } from '@/lib/events';
+import type { TeamAccess, TeamRole } from '@/lib/team';
 
 function EventWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
   const [event, setEvent] = useState<EventDetail | null>(null);
+  const [myRole, setMyRole] = useState<TeamRole | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -29,11 +31,25 @@ function EventWorkspace({ eventId }: { eventId: string }) {
 
   useEffect(() => {
     let active = true;
-    api<EventDetail>(`/events/${eventId}`).then(next => { if (active) setEvent(next); })
-      .catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load event'); })
+    // Check access before loading the full organiser event. Supervisors can
+    // only open their limited roster, never the management surface.
+    void api<TeamAccess>(`/events/${eventId}/team/my-role`)
+      .then(async access => {
+        if (!active) return;
+        setMyRole(access.role);
+        if (access.role === 'SUPERVISOR') {
+          router.replace(`/dashboard/events/${eventId}/roster`);
+          return;
+        }
+        const next = await api<EventDetail>(`/events/${eventId}`);
+        if (active) setEvent(next);
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : 'Unable to load event');
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [eventId]);
+  }, [eventId, router]);
 
   async function perform(action: () => Promise<void>, success: string) {
     setBusy(true); setError(''); setNotice('');
@@ -78,17 +94,23 @@ function EventWorkspace({ eventId }: { eventId: string }) {
   }
 
   if (loading) return <p role="status" className="mt-10">Loading event…</p>;
-  if (!event) return <p role="alert" className="mt-10 text-red-700">{error || 'Event not found'}</p>;
+  if (!event) return <p role={error ? 'alert' : 'status'} className="mt-10 text-red-700">
+    {error || 'Opening your permitted event view…'}
+  </p>;
   const isDraft = event.status === 'DRAFT';
   const isEditable = event.status === 'DRAFT' || event.status === 'PUBLISHED';
   return <div className="py-10 pb-24">
     <Link href="/dashboard" className="inline-flex gap-2 items-center text-sm text-[#637a6b] hover:underline"><ArrowLeft size={16}/> Back to dashboard</Link>
     <div className="flex flex-wrap items-start justify-between gap-4 mt-9">
-      <div><div className="eyebrow">{eventTypeLabel(event)} · {event.status}</div><h1 className="font-serif text-4xl sm:text-5xl mt-3">{event.title}</h1><p className="text-[#708176] mt-3">{event.description || 'No description yet'} · {event.timezone}</p></div>
+      <div><div className="eyebrow">{eventTypeLabel(event)} · {event.status}</div><h1 className="font-serif text-4xl sm:text-5xl mt-3">{event.title}</h1><p className="text-[#708176] mt-3">{event.description || 'No description yet'} · {event.timezone}
+        {myRole && myRole !== 'OWNER' && <> · Co-organiser access</>}
+      </p></div>
       <div className="flex flex-wrap gap-2">
         {isEditable && <button className="btn-secondary" type="button" onClick={()=>setEditingEvent(v=>!v)}><Edit3 size={15}/> {editingEvent ? 'Close editor' : 'Edit details'}</button>}
         <Link href={`/dashboard/events/${eventId}/design`} className="btn-secondary">Design invitation</Link>
         <Link href={`/dashboard/events/${eventId}/guests`} className="btn-secondary">Manage guests</Link>
+        <Link href={`/dashboard/events/${eventId}/team`} className="btn-secondary">Event team</Link>
+        <Link href={`/dashboard/events/${eventId}/roster`} className="btn-secondary">Guest roster</Link>
         <Link href={`/dashboard/events/${eventId}/analytics`} className="btn-secondary">Analytics &amp; exports</Link>
         <Link href={`/dashboard/events/${eventId}/email-templates`} className="btn-secondary">
           Email templates

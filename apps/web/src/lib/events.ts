@@ -14,6 +14,7 @@ export interface EventSession {
 }
 
 export interface EventSummary {
+  myRole?: 'OWNER' | 'CO_ORGANISER' | 'SUPERVISOR';
   id: string;
   title: string;
   slug: string;

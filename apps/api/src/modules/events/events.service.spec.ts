@@ -37,16 +37,25 @@ describe('EventsService', () => {
     expect(await new EventsService(db).dashboardSummary('owner-1')).toEqual({
       eventCount: 2, invitedGuests: 5, rsvpResponses: 3,
     });
-    expect(eventCount).toHaveBeenCalledWith({ where: { ownerId: 'owner-1' } });
-    expect(guestCount).toHaveBeenCalledWith({ where: { party: { event: { ownerId: 'owner-1' } } } });
-    expect(rsvpCount).toHaveBeenCalledWith({ where: { party: { event: { ownerId: 'owner-1' } } } });
+    const scope = { OR: [
+      { ownerId: 'owner-1' },
+      { teamMembers: { some: { userId: 'owner-1', status: 'ACTIVE' } } },
+    ] };
+    expect(eventCount).toHaveBeenCalledWith({ where: scope });
+    expect(guestCount).toHaveBeenCalledWith({ where: { party: { event: scope } } });
+    expect(rsvpCount).toHaveBeenCalledWith({ where: { party: { event: scope } } });
   });
 
   it("never lists another organiser's events", async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const db = { event: { findMany } } as unknown as PrismaService;
     await new EventsService(db).list('owner-1');
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { ownerId: 'owner-1' } }));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { OR: [
+        { ownerId: 'owner-1' },
+        { teamMembers: { some: { userId: 'owner-1', status: 'ACTIVE' } } },
+      ] },
+    }));
   });
 
   it("does not reveal other owners' events", async () => {
