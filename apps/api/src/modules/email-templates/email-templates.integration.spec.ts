@@ -79,7 +79,7 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
     const first = await service.save(owner.id, event.id, 'INVITATION', {
       ...defaultEmailTemplate('INVITATION'),
       expectedVersion: 0, subject: 'A special invitation — {{event_name}}',
-      message: 'Hello {{guest_name}}!\n\nPlease celebrate with us at {{venue_name}}.',
+      message: 'Hello {{guest_name}}!\n\nPlease celebrate with us on {{event_date}} at {{venue_name}}.',
     });
     expect(first.isCustom).toBe(true);
     expect(first.version).toBe(1);
