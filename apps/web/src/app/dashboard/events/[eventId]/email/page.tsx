@@ -24,6 +24,13 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
   // Reuse a request ID if a network response is lost, preventing duplicate jobs.
   const pending = useRef<Record<string, string>>({});
 
+  // Lightweight status updates: unlike a manual page refresh, this only
+  // queries delivery jobs and does not reload the event or guest roster.
+  const refreshStatuses = useCallback(async () => {
+    const jobs = await api<EmailDelivery[]>(`/events/${eventId}/email-deliveries`);
+    setDeliveries(jobs);
+  }, [eventId]);
+
   const refresh = useCallback(async () => {
     const [nextEvent, nextParties, nextJobs, nextSettings] = await Promise.all([
       api<EventDetail>(`/events/${eventId}`),
@@ -50,6 +57,42 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
     return () => { active = false; };
   }, [eventId]);
 
+  // The worker changes QUEUED → PROCESSING → ACCEPTED/PREVIEWED/FAILED.
+  // Poll quickly while any job is pending, and occasionally otherwise to
+  // reflect sends initiated in another tab. Stop polling when unmounted.
+  // The browser manages the timer: no interval leaks, overlapping calls,
+  // or extra requests when the tab is hidden.
+  const hasPendingDelivery = deliveries.some(job =>
+    job.status === 'QUEUED' || job.status === 'PROCESSING');
+  useEffect(() => {
+    if (loading) return;
+    let cancelled = false;
+    let inFlight = false;
+    const intervalMs = hasPendingDelivery ? 2_000 : 15_000;
+    const poll = async () => {
+      if (cancelled || inFlight || document.visibilityState === 'hidden') return;
+      inFlight = true;
+      try {
+        const jobs = await api<EmailDelivery[]>(`/events/${eventId}/email-deliveries`);
+        if (!cancelled) setDeliveries(jobs);
+      } catch {
+        // Quietly retain the last known status on transient network errors.
+        // The explicit Refresh button remains available as a fallback.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const interval = window.setInterval(() => { void poll(); }, intervalMs);
+    // When returning to the tab, catch up immediately.
+    const onVisible = () => { if (document.visibilityState === 'visible') void poll(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [eventId, hasPendingDelivery, loading]);
+
   async function queueEmail(party: GuestParty) {
     if (!window.confirm(settings?.mode === 'preview'
       ? `Queue a PREVIEW for ${party.contactEmail}? No email will be sent.`
@@ -58,11 +101,16 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
     try {
       const id = pending.current[party.id] ?? crypto.randomUUID();
       pending.current[party.id] = id;
-      await api(`/events/${eventId}/email-deliveries/parties/${party.id}`, {
-        method: 'POST', body: JSON.stringify({ requestId: id }),
-      });
+      const queued = await api<EmailDelivery>(
+        `/events/${eventId}/email-deliveries/parties/${party.id}`, {
+          method: 'POST', body: JSON.stringify({ requestId: id }),
+        },
+      );
       delete pending.current[party.id];
-      await refresh();
+      // Show QUEUED immediately rather than waiting for a full reload.
+      setDeliveries(old => [queued, ...old.filter(job => job.id !== queued.id)]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+      // Worker results are refreshed automatically while this job is pending.
       setNotice(settings?.mode === 'preview'
         ? 'Added to preview queue. No real email will be sent.'
         : 'Invitation queued for email delivery.');
@@ -76,7 +124,7 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
     setBusyId(job.id); setError(''); setNotice('');
     try {
       await api(`/events/${eventId}/email-deliveries/${job.id}/${action}`, { method: 'POST' });
-      await refresh();
+      await refreshStatuses();
       setNotice(action === 'retry' ? 'Definitively failed email queued again.' : 'Queued email cancelled.');
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Unable to update email delivery.');
@@ -121,7 +169,7 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
       <p className="text-sm text-[#718276]">
         Each email is queued only when you click Send. An email marked <strong>Accepted</strong>
         has been accepted by the provider; that does not guarantee arrival in the recipient&apos;s inbox.
-        WhatsApp sharing remains manual.
+        Statuses update automatically while emails are processing. WhatsApp sharing remains manual.
       </p>
     </div>
 
