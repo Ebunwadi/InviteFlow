@@ -146,7 +146,7 @@ export class GuestsService {
           data: names.map(name => ({ partyId, fullName: name.trim() })),
         });
       }
-      if (sessionsChanged) {
+      if (sessionsChanged && dto.sessionIds !== undefined) {
         await tx.sessionEligibility.deleteMany({ where: { partyId } });
         await tx.sessionEligibility.createMany({
           data: dto.sessionIds.map(sessionId => ({ partyId, sessionId })),
