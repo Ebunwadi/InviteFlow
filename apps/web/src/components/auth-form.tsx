@@ -47,6 +47,7 @@ export function AuthForm({ mode, expired = false }: { mode: AuthMode; expired?: 
             {error && <p role="alert" className="rounded-lg bg-[#fff0ee] border border-[#efceca] px-3 py-3 text-sm text-[#a43c36]">{error}</p>}
             <button type="submit" disabled={busy} className="btn-primary w-full">{busy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'} {!busy && <ArrowRight size={17}/>}</button>
           </form>
+          {!isRegister && <p className="mt-5 text-center text-sm"><Link className="font-semibold text-[#315949] hover:underline" href="/forgot-password">Forgot your password?</Link></p>}
           <p className="text-center text-sm text-[#718076] mt-7">{isRegister ? 'Already have an account?' : 'New to InviteFlow?'} <Link className="font-bold text-[#315949] hover:underline" href={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p>
         </div>
         <p className="mt-7 text-xs text-[#7e8c81] flex items-center justify-center gap-2"><ShieldCheck size={15}/> Secure session-based authentication</p>

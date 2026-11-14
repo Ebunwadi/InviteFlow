@@ -13,6 +13,8 @@ export function OrganiserShell({ children }: { children: (user: PublicUser) => R
   const [user, setUser] = useState<PublicUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [verificationNotice, setVerificationNotice] = useState('');
+  const [sendingVerification, setSendingVerification] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -63,6 +65,17 @@ export function OrganiserShell({ children }: { children: (user: PublicUser) => R
     };
   }, [user, router]);
 
+  async function resendVerification() {
+    setSendingVerification(true);
+    setVerificationNotice('');
+    try {
+      const response = await api<{message: string}>('/auth/verification/resend', {method: 'POST'});
+      setVerificationNotice(response.message);
+    } catch (cause) {
+      setVerificationNotice(cause instanceof Error ? cause.message : 'Could not request verification.');
+    } finally { setSendingVerification(false); }
+  }
+
   async function signOut() {
     try { await api<void>('/auth/logout', { method: 'POST' }); }
     finally { router.replace('/login'); router.refresh(); }
@@ -84,6 +97,16 @@ export function OrganiserShell({ children }: { children: (user: PublicUser) => R
           </div>
         </div>
       </header>
+      {!user.emailVerified && <div className="bg-[#fff7e8] border-b border-[#eddcc6]">
+        <div className="shell py-3 flex flex-wrap gap-3 items-center justify-between text-sm">
+          <p><strong>Verify your email address</strong> to secure your organiser account. Check your inbox or request a new link.</p>
+          <button className="font-semibold text-[#315949] underline disabled:opacity-50" type="button"
+            disabled={sendingVerification} onClick={() => void resendVerification()}>
+            {sendingVerification ? 'Requesting…' : 'Resend verification'}
+          </button>
+          {verificationNotice && <p role="status" className="w-full text-[#315949]">{verificationNotice}</p>}
+        </div>
+      </div>}
       {children(user)}
     </main>
   );
