@@ -23,6 +23,8 @@ model User {
 
   @@map("users")
   accountEmailTemplates AccountEmailTemplate[]
+  teamMemberships EventTeamMember[] @relation("TeamMemberUser")
+  teamInvitationsSent EventTeamMember[] @relation("TeamInviterUser")
 }
 
 /// An opaque, revocable login session. The raw cookie token is never stored.
@@ -79,6 +81,7 @@ model Event {
   revisions    EventRevision[]
   guestParties  GuestParty[]
   emailTemplates EventEmailTemplate[]
+  teamMembers EventTeamMember[]
 
   @@index([ownerId, updatedAt])
   @@map("events")
@@ -528,4 +531,42 @@ model AccountEmailTemplate {
 
   @@unique([userId, purpose])
   @@map("account_email_templates")
+}
+
+
+/// Owner is Event.ownerId, never a row in this table.
+/// Only ACTIVE memberships unlock event routes; PENDING/REVOKED have no access.
+enum EventTeamRole {
+  CO_ORGANISER
+  SUPERVISOR
+}
+
+enum EventTeamStatus {
+  PENDING
+  ACTIVE
+  REVOKED
+}
+
+model EventTeamMember {
+  id            String          @id @default(uuid())
+  eventId       String          @map("event_id")
+  userId        String          @map("user_id")
+  invitedById   String          @map("invited_by_id")
+  role          EventTeamRole
+  status        EventTeamStatus @default(PENDING)
+  inviteNonce   String          @map("invite_nonce") @db.VarChar(43)
+  inviteHash    String          @map("invite_hash") @db.Char(64)
+  expiresAt     DateTime        @map("expires_at") @db.Timestamptz(6)
+  acceptedAt    DateTime?       @map("accepted_at") @db.Timestamptz(6)
+  revokedAt     DateTime?       @map("revoked_at") @db.Timestamptz(6)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  event         Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user          User            @relation("TeamMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy     User            @relation("TeamInviterUser", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@unique([eventId, userId])
+  @@index([userId, status])
+  @@index([eventId, status, role])
+  @@map("event_team_members")
 }
