@@ -209,6 +209,53 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
       id: null, version: 0, isActive: true, isCustom: false,
     });
 
+    // Custom templates must be additional top-level cards, not children of
+    // Invitation, Reminder, or Event Update. Their workflow is preview-only.
+    const standalone = await service.create(owner.id, event.id, {
+      ...defaultEmailTemplate('CUSTOM'), expectedVersion: 0,
+      purpose: 'CUSTOM', name: 'Thank you email',
+    });
+    const announcement = await service.create(owner.id, event.id, {
+      ...defaultEmailTemplate('CUSTOM'), expectedVersion: 0,
+      purpose: 'CUSTOM', name: 'Special announcement',
+    });
+    expect(standalone.isActive).toBe(false);
+    expect(announcement.isActive).toBe(false);
+    const standaloneList = await service.list(owner.id, event.id);
+    expect(standaloneList.map(t => t.name)).toEqual(expect.arrayContaining([
+      'Built-in invitation', 'Thank you email', 'Special announcement',
+    ]));
+    expect(standaloneList.filter(t => t.purpose === 'CUSTOM')).toHaveLength(2);
+    expect(standaloneList.filter(t => t.purpose !== 'CUSTOM')).toHaveLength(3);
+    await expect(service.activate(owner.id, event.id, standalone.id))
+      .rejects.toThrow(ConflictException);
+    await expect(service.save(owner.id, event.id, 'CUSTOM', {
+      ...defaultEmailTemplate('CUSTOM'), expectedVersion: 0,
+    })).rejects.toThrow(BadRequestException);
+    await expect(service.create(owner.id, event.id, {
+      ...defaultEmailTemplate('CUSTOM'), expectedVersion: 0,
+      purpose: 'CUSTOM', name: 'Thank you email',
+    })).rejects.toThrow(ConflictException);
+    const updatedCustom = await service.update(owner.id, event.id, standalone.id, {
+      ...defaultEmailTemplate('CUSTOM'), expectedVersion: standalone.version,
+      name: 'Thank you for joining us',
+      subject: 'We appreciate you, {{guest_name}}',
+    });
+    expect(updatedCustom.purpose).toBe('CUSTOM');
+    expect(updatedCustom.version).toBe(2);
+    expect(updatedCustom.name).toBe('Thank you for joining us');
+    await expect(service.remove(outsider.id, event.id, announcement.id))
+      .rejects.toThrow(NotFoundException);
+    await service.remove(owner.id, event.id, announcement.id);
+    expect((await service.list(owner.id, event.id))
+      .filter(t => t.purpose === 'CUSTOM').map(t => t.name))
+      .toEqual(['Thank you for joining us']);
+    // Standalone edits do not replace the default invitation template.
+    expect((await service.list(owner.id, event.id))
+      .find(t => t.purpose === 'INVITATION')).toMatchObject({
+        isActive: true, isCustom: false, id: null,
+      });
+
     const reminder = await service.save(owner.id, event.id, 'REMINDER', {
       ...defaultEmailTemplate('REMINDER'), expectedVersion: 0,
     });
