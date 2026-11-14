@@ -1,5 +1,5 @@
 import {
-  CanActivate, ExecutionContext, Injectable, SetMetadata,
+  CanActivate, ExecutionContext, Injectable, NotFoundException, SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { RequestWithUser } from '../auth/session.guard';
@@ -32,7 +32,10 @@ export class EventAccessGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<RequestWithEventAccess>();
     const eventId = req.params?.eventId;
-    if (!eventId) return true; // Unscoped event creation/list/overview.
+    if (eventId === undefined) return true; // Unscoped event creation/list/overview.
+    if (typeof eventId !== 'string' || !eventId) {
+      throw new NotFoundException('Event not found');
+    }
     const level = this.reflector.getAllAndOverride<EventAccessLevel>(
       EVENT_ACCESS_LEVEL, [ctx.getHandler(), ctx.getClass()],
     ) ?? 'MANAGE';
