@@ -102,7 +102,9 @@ export class EmailTemplatesService {
     const rows = await this.db.eventEmailTemplate.findMany({
       where: { eventId }, orderBy: [{ isActive: 'desc' }, { updatedAt: 'desc' }],
     });
-    return EMAIL_TEMPLATE_PURPOSES.flatMap(purpose => {
+    // Map, then flatten: default (virtual) and persisted rows have different
+    // ID types, so flatMap's single inferred element type would be too narrow.
+    return EMAIL_TEMPLATE_PURPOSES.map(purpose => {
       const saved = rows.filter(row => row.purpose === purpose);
       if (saved.length) return saved.map(row => this.row(row));
       // Built-in virtual templates are selectable and previewable, but cannot
@@ -112,7 +114,7 @@ export class EmailTemplatesService {
         isCustom: false, isActive: true, version: 0,
         ...this.content(defaultEmailTemplate(purpose)),
       }];
-    });
+    }).flat();
   }
 
   /** Backwards-compatible save for the active template / built-in default. */
