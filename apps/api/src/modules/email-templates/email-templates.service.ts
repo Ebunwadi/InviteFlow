@@ -1,7 +1,9 @@
 import {
   BadRequestException, ConflictException, Injectable, NotFoundException,
 } from '@nestjs/common';
-import { Prisma, EmailTemplatePurpose } from '../../generated/prisma/client';
+import {
+  Prisma, EmailTemplatePurpose, type EventEmailTemplate,
+} from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import {
@@ -10,15 +12,29 @@ import {
 } from './email-template-renderer';
 import type { EmailTemplateContent } from './email-template-renderer';
 import type { SaveEmailTemplateDto } from './dto/save-email-template.dto';
+import type {
+  CreateEmailTemplateDto, UpdateEmailTemplateDto,
+} from './dto/manage-email-template.dto';
 
-/** Owner-only event-scoped editor. A version check prevents lost updates. */
+const MAX_TEMPLATES_PER_EVENT = 30;
+const DEFAULT_NAMES: Record<EmailTemplatePurpose, string> = {
+  INVITATION: 'Built-in invitation',
+  REMINDER: 'Built-in reminder',
+  EVENT_UPDATE: 'Built-in event update',
+};
+
+/**
+ * Owner-only template library. Each event can keep multiple named designs
+ * per purpose, but exactly one saved design is active for new email requests.
+ * Pending jobs already contain a frozen copy and are never modified here.
+ */
 @Injectable()
 export class EmailTemplatesService {
   constructor(private readonly db: PrismaService, private readonly events: EventsService) {}
 
   private content(input: EmailTemplateContent): EmailTemplateContent {
-    // Explicit field whitelist: do not spread database IDs/timestamps into
-    // delivery snapshots, previews, or PUT responses.
+    // Explicit allowlist: IDs, recipients and invitation tokens must never
+    // accidentally enter template JSON, previews or outgoing messages.
     return {
       subject: input.subject.trim(),
       preheader: input.preheader.trim(),
@@ -42,65 +58,193 @@ export class EmailTemplatesService {
     return content;
   }
 
-  async list(ownerId: string, eventId: string) {
-    await this.events.one(ownerId, eventId);
-    const rows = await this.db.eventEmailTemplate.findMany({ where: { eventId } });
-    return EMAIL_TEMPLATE_PURPOSES.map(purpose => {
-      const saved = rows.find(row => row.purpose === purpose);
-      return {
-        purpose,
-        version: saved?.version ?? 0,
-        isCustom: !!saved,
-        ...this.content(saved ?? defaultEmailTemplate(purpose)),
-      };
-    });
+  private name(value: string): string {
+    const name = value.trim();
+    if (name.length < 2 || name.length > 120) {
+      throw new BadRequestException('Template name must be 2–120 characters');
+    }
+    return name;
   }
 
-  async save(
-    ownerId: string, eventId: string, purpose: EmailTemplatePurpose,
-    dto: SaveEmailTemplateDto,
-  ) {
-    const content = this.editable(dto);
+  private row(row: EventEmailTemplate) {
+    return {
+      id: row.id, purpose: row.purpose, name: row.name,
+      isCustom: true, isActive: row.isActive, version: row.version,
+      ...this.content(row),
+    };
+  }
+
+  private async writable(ownerId: string, eventId: string) {
     const event = await this.events.one(ownerId, eventId);
     if (event.status === 'ARCHIVED') {
       throw new ConflictException('Restore this event before editing email templates');
     }
+  }
+
+  private async transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     try {
-      return await this.db.$transaction(async tx => {
-        const currentEvent = await tx.event.findFirst({
-          where: { id: eventId, ownerId, status: { in: ['DRAFT', 'PUBLISHED'] } },
-          select: { id: true },
-        });
-        if (!currentEvent) throw new NotFoundException('Editable event not found');
-        const current = await tx.eventEmailTemplate.findUnique({
-          where: { eventId_purpose: { eventId, purpose } },
-        });
-        if ((current?.version ?? 0) !== dto.expectedVersion) {
-          throw new ConflictException('This template was edited elsewhere. Reload before saving');
-        }
-        if (current) {
-          const updated = await tx.eventEmailTemplate.updateMany({
-            where: { id: current.id, version: dto.expectedVersion },
-            data: { ...content, version: { increment: 1 } },
-          });
-          if (!updated.count) throw new ConflictException('Reload this template before saving');
-        } else {
-          await tx.eventEmailTemplate.create({
-            data: { eventId, purpose, ...content },
-          });
-        }
-        const latest = await tx.eventEmailTemplate.findUniqueOrThrow({
-          where: { eventId_purpose: { eventId, purpose } },
-        });
-        return { purpose, version: latest.version, isCustom: true, ...this.content(latest) };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      return await this.db.$transaction(run, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError &&
           (error.code === 'P2002' || error.code === 'P2034')) {
-        throw new ConflictException('This template changed concurrently. Reload and retry');
+        throw new ConflictException(
+          'A template was changed concurrently or this name is already in use. Reload and retry',
+        );
       }
       throw error;
     }
+  }
+
+  async list(ownerId: string, eventId: string) {
+    await this.events.one(ownerId, eventId);
+    const rows = await this.db.eventEmailTemplate.findMany({
+      where: { eventId }, orderBy: [{ isActive: 'desc' }, { updatedAt: 'desc' }],
+    });
+    return EMAIL_TEMPLATE_PURPOSES.flatMap(purpose => {
+      const saved = rows.filter(row => row.purpose === purpose);
+      if (saved.length) return saved.map(row => this.row(row));
+      // Built-in virtual templates are selectable and previewable, but cannot
+      // be deleted. The first Save creates a new active named template.
+      return [{
+        id: null, purpose, name: DEFAULT_NAMES[purpose],
+        isCustom: false, isActive: true, version: 0,
+        ...this.content(defaultEmailTemplate(purpose)),
+      }];
+    });
+  }
+
+  /** Backwards-compatible save for the active template / built-in default. */
+  async save(
+    ownerId: string, eventId: string, purpose: EmailTemplatePurpose,
+    dto: SaveEmailTemplateDto,
+  ) {
+    await this.writable(ownerId, eventId);
+    const content = this.editable(dto);
+    return this.transaction(async tx => {
+      const current = await tx.eventEmailTemplate.findFirst({
+        where: { eventId, purpose, isActive: true },
+      });
+      if ((current?.version ?? 0) !== dto.expectedVersion) {
+        throw new ConflictException('This template was edited elsewhere. Reload before saving');
+      }
+      let result: EventEmailTemplate;
+      if (current) {
+        result = await tx.eventEmailTemplate.update({
+          where: { id: current.id, version: dto.expectedVersion },
+          data: { ...content, version: { increment: 1 } },
+        });
+      } else {
+        result = await tx.eventEmailTemplate.create({
+          data: { eventId, purpose, name: 'My template', isActive: true, ...content },
+        });
+      }
+      return this.row(result);
+    });
+  }
+
+  /** Create another named design; it starts inactive unless it is the first. */
+  async create(ownerId: string, eventId: string, dto: CreateEmailTemplateDto) {
+    await this.writable(ownerId, eventId);
+    if (dto.expectedVersion !== 0) {
+      throw new BadRequestException('New templates start at version 0');
+    }
+    const name = this.name(dto.name);
+    const content = this.editable(dto);
+    return this.transaction(async tx => {
+      const count = await tx.eventEmailTemplate.count({ where: { eventId } });
+      if (count >= MAX_TEMPLATES_PER_EVENT) {
+        throw new ConflictException('This event has reached its template limit');
+      }
+      const active = await tx.eventEmailTemplate.findFirst({
+        where: { eventId, purpose: dto.purpose, isActive: true },
+        select: { id: true },
+      });
+      const result = await tx.eventEmailTemplate.create({
+        data: {
+          eventId, purpose: dto.purpose, name,
+          isActive: !active, ...content,
+        },
+      });
+      return this.row(result);
+    });
+  }
+
+  /** Only update the selected saved template, not another active design. */
+  async update(
+    ownerId: string, eventId: string, templateId: string,
+    dto: UpdateEmailTemplateDto,
+  ) {
+    await this.writable(ownerId, eventId);
+    const content = this.editable(dto);
+    const name = this.name(dto.name);
+    return this.transaction(async tx => {
+      const current = await tx.eventEmailTemplate.findFirst({
+        where: { id: templateId, eventId },
+      });
+      if (!current) throw new NotFoundException('Saved email template not found');
+      if (current.version !== dto.expectedVersion) {
+        throw new ConflictException('This template changed. Reload before saving');
+      }
+      const result = await tx.eventEmailTemplate.update({
+        where: { id: current.id, version: dto.expectedVersion },
+        data: { ...content, name, version: { increment: 1 } },
+      });
+      return this.row(result);
+    });
+  }
+
+  /** Select the design used for newly queued emails of this purpose. */
+  async activate(ownerId: string, eventId: string, templateId: string) {
+    await this.writable(ownerId, eventId);
+    return this.transaction(async tx => {
+      const target = await tx.eventEmailTemplate.findFirst({
+        where: { id: templateId, eventId },
+      });
+      if (!target) throw new NotFoundException('Saved email template not found');
+      if (target.isActive) return this.row(target);
+      // Order matters: the partial unique index permits only one active
+      // design per event/purpose, even under concurrent requests.
+      await tx.eventEmailTemplate.updateMany({
+        where: { eventId, purpose: target.purpose, isActive: true },
+        data: { isActive: false },
+      });
+      const selected = await tx.eventEmailTemplate.update({
+        where: { id: templateId }, data: { isActive: true },
+      });
+      return this.row(selected);
+    });
+  }
+
+  /**
+   * Remove a saved design. If it was active, promote the newest alternative
+   * or automatically fall back to the virtual built-in template.
+   * Queued email snapshots are deliberately unaffected.
+   */
+  async remove(ownerId: string, eventId: string, templateId: string) {
+    await this.writable(ownerId, eventId);
+    return this.transaction(async tx => {
+      const existing = await tx.eventEmailTemplate.findFirst({
+        where: { id: templateId, eventId },
+      });
+      if (!existing) throw new NotFoundException('Saved email template not found');
+      await tx.eventEmailTemplate.delete({ where: { id: templateId } });
+      let fallbackId: string | null = null;
+      if (existing.isActive) {
+        const fallback = await tx.eventEmailTemplate.findFirst({
+          where: { eventId, purpose: existing.purpose },
+          orderBy: { updatedAt: 'desc' },
+        });
+        if (fallback) {
+          await tx.eventEmailTemplate.update({
+            where: { id: fallback.id }, data: { isActive: true },
+          });
+          fallbackId = fallback.id;
+        }
+      }
+      return { deleted: true, activeId: fallbackId };
+    });
   }
 
   async preview(
@@ -110,8 +254,6 @@ export class EmailTemplatesService {
     const event = await this.events.one(ownerId, eventId);
     const content = this.editable(dto);
     const context = exampleTemplateContext(event.title);
-    // Use the real event's current first session in the preview, while the
-    // guest identity and invitation credential remain fictional.
     const session = event.sessions[0];
     if (session) {
       context.event_date = new Intl.DateTimeFormat('en-GB', {
@@ -123,12 +265,8 @@ export class EmailTemplatesService {
     }
     const message = renderEventEmail(content, context);
     return {
-      purpose,
-      subject: message.subject,
-      text: message.text,
-      html: message.html,
-      // A preview is not an actual email delivery, even in Gmail mode.
-      previewOnly: true,
+      purpose, subject: message.subject, text: message.text,
+      html: message.html, previewOnly: true,
     };
   }
 }

@@ -70,8 +70,8 @@ export class EmailDeliveryService {
     // Snapshot the custom invitation design now, not when the worker runs.
     // A pending email must never silently change because the organiser later
     // edits its template. No bearer link or recipient token lives in this JSON.
-    const configured = await this.db.eventEmailTemplate.findUnique({
-      where: { eventId_purpose: { eventId, purpose: 'INVITATION' } },
+    const configured = await this.db.eventEmailTemplate.findFirst({
+      where: { eventId, purpose: 'INVITATION', isActive: true },
     });
     const snapshot = snapshotEmailTemplate(
       'INVITATION', configured?.version ?? 0,
