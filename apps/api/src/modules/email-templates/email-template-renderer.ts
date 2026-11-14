@@ -187,13 +187,18 @@ export function renderEventEmail(
 ): { subject: string; text: string; html: string } {
   const error = validateTemplateVariables(template);
   if (error) throw new Error(error);
+  // Resolve the trusted CTA alias for all workflows. An editable
+  // {{action_link}} must not become empty for an ordinary invitation.
+  const bindings = {
+    ...values, action_link: values.action_link || values.invitation_link,
+  };
   // We encode *after* interpolation so guest/event text cannot inject tags.
-  const subject = normaliseHeading(interpolate(template.subject, values)).slice(0, 200);
-  const preheader = escapeHtml(interpolate(template.preheader, values));
-  const headline = escapeHtml(interpolate(template.headline, values));
-  const label = escapeHtml(interpolate(template.buttonText, values));
-  const footer = escapeHtml(interpolate(template.footerText, values));
-  const body = interpolate(template.message, values);
+  const subject = normaliseHeading(interpolate(template.subject, bindings)).slice(0, 200);
+  const preheader = escapeHtml(interpolate(template.preheader, bindings));
+  const headline = escapeHtml(interpolate(template.headline, bindings));
+  const label = escapeHtml(interpolate(template.buttonText, bindings));
+  const footer = escapeHtml(interpolate(template.footerText, bindings));
+  const body = interpolate(template.message, bindings);
   const paragraphs = body.split(/\n\s*\n/g).map(p =>
     '<p style="margin:0 0 16px;line-height:1.65">' +
     escapeHtml(p).replace(/\r?\n/g, '<br>') + '</p>').join('');
@@ -202,7 +207,7 @@ export function renderEventEmail(
   const serif = template.layout === 'ELEGANT' ? 'Georgia,serif' : 'Arial,sans-serif';
   const contentPadding = template.layout === 'MINIMAL' ? '26px' : '38px';
   const borderRadius = template.layout === 'MINIMAL' ? '0px' : '14px';
-  const url = escapeHtml(values.action_link || values.invitation_link);
+  const url = escapeHtml(bindings.action_link);
   // Email-safe table layout, inline CSS, and a fixed CTA URL. No user HTML.
   const html = [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
@@ -227,11 +232,10 @@ export function renderEventEmail(
     footer, '</p></td></tr></table></body></html>',
   ].join('');
   const text = [
-    interpolate(template.headline, values),
+    interpolate(template.headline, bindings),
     body,
-    interpolate(template.buttonText, values) + ': ' +
-      (values.action_link || values.invitation_link),
-    interpolate(template.footerText, values),
+    interpolate(template.buttonText, bindings) + ': ' + bindings.action_link,
+    interpolate(template.footerText, bindings),
     'InviteFlow',
   ].join('\n\n');
   return { subject, text, html };
@@ -245,6 +249,5 @@ export function exampleTemplateContext(eventName: string): EmailTemplateContext 
     event_date: 'Saturday, 10 April 2027',
     venue_name: 'The Celebration Hall',
     invitation_link: 'https://example.invalid/invite/preview-only',
-    expires_in: '24 hours',
   };
 }

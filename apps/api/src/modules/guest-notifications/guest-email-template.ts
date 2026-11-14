@@ -21,6 +21,7 @@ export function renderGuestWorkflowEmail(
   if (!actionLink) throw new Error('GUEST_WORKFLOW_ACTION_LINK_MISSING');
   const message = renderEventEmail(template, {
     ...context, action_link: actionLink, invitation_link: actionLink,
+    expires_in: kind === 'CONFIRM' ? '48 hours' : '',
   });
   const notice = kind === 'CONFIRM'
     ? 'Please confirm your email address to activate optional event notifications. ' +

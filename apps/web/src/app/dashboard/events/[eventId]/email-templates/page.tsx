@@ -425,7 +425,9 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
             Blank lines create separate paragraphs. Variables are substituted before sending.
           </p>
           <div className="flex flex-wrap gap-2 mt-3">
-            {EMAIL_VARIABLES.map(variable =>
+            {EMAIL_VARIABLES.filter(v =>
+              v.variable !== '{{expires_in}}' || purpose === 'GUEST_CONFIRMATION'
+            ).map(variable =>
               <button key={variable.variable} type="button" disabled={!mayEdit}
                 title={variable.description}
                 className="rounded-full px-3 py-1.5 text-xs border border-[#d0ded2] hover:bg-[#f3f8f1]"
