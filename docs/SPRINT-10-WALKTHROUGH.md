@@ -18,8 +18,8 @@ Sprint 9 is merged; Sprint 10 is a **draft feature branch**. Organisers can edit
 
 - `{{guest_name}}` — invited party/family name
 - `{{event_name}}` — event title
-- `{{event_date}}` — first session date in event timezone
-- `{{venue_name}}` — first session venue
+- `{{event_date}}` — first eligible session date from the guest's pinned invitation publication, in the event timezone
+- `{{venue_name}}` — first eligible session venue from that publication
 - `{{invitation_link}}` — current private bearer link, allowed in message/footer only; the CTA always links to it
 
 Unknown and malformed variables fail validation. Private links may not appear in email subject or preheader. Organiser-controlled values are plain text only; the renderer escapes HTML after substitution. Curated layouts and validated six-digit HEX colours prevent arbitrary HTML/script/CSS injection.
