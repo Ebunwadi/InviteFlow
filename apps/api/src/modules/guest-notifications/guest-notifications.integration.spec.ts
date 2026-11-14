@@ -201,5 +201,31 @@ describe('guest notification opt-in / unsubscribe (PostgreSQL)', () => {
     expect(cancelled.status).toBe('CANCELLED');
     expect(send).toHaveBeenCalledTimes(2);
     expect((await rsvp.status(invitation.token)).response?.status).toBe('ATTENDING');
+
+    // Reconfirming after changing RSVP to Declined must NOT activate consent.
+    await db.guestNotificationPreference.update({
+      where: { partyId: party.id },
+      data: { lastRequestedAt: new Date(Date.now() - 6 * 60_000) },
+    });
+    await service.subscribe({
+      token: invitation.token, email: 'third@example.test',
+      reminders: true, updates: true,
+    });
+    const pendingBeforeDecline = await db.guestNotificationPreference.findUniqueOrThrow({
+      where: { partyId: party.id },
+    });
+    await rsvp.submit({
+      token: invitation.token, submissionId: randomUUID(),
+      expectedRevision: 1, status: 'DECLINED', attendees: [],
+    });
+    await expect(service.confirm(notificationActionToken(
+      'CONFIRM', pendingBeforeDecline.id, pendingBeforeDecline.nonce,
+    ))).rejects.toThrow(NotFoundException);
+    expect(await worker.processNext()).toBe(true);
+    expect((await db.guestNotificationEmailJob.findFirstOrThrow({
+      where: { preferenceId: pref.id, preferenceVersion: pendingBeforeDecline.version,
+        kind: 'CONFIRM' },
+    })).status).toBe('CANCELLED');
+    expect((await rsvp.status(invitation.token)).response?.status).toBe('DECLINED');
   });
 });
