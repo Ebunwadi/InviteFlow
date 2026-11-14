@@ -110,7 +110,14 @@ function normaliseHeading(text: string): string {
 export function snapshotEmailTemplate(
   purpose: EmailTemplatePurpose, version: number, content: EmailTemplateContent,
 ): EmailTemplateDraft {
-  return { purpose, version, ...content };
+  return {
+    purpose, version,
+    subject: content.subject, preheader: content.preheader,
+    headline: content.headline, message: content.message,
+    buttonText: content.buttonText, footerText: content.footerText,
+    layout: content.layout, accentColor: content.accentColor,
+    backgroundColor: content.backgroundColor,
+  };
 }
 
 export function templateFromSnapshot(snapshot: unknown): EmailTemplateDraft {
@@ -129,11 +136,11 @@ export function templateFromSnapshot(snapshot: unknown): EmailTemplateDraft {
   if (keys.some(key => typeof x[key] !== 'string')) {
     throw new Error('INVALID_EMAIL_TEMPLATE_SNAPSHOT');
   }
-  const content = x as EmailTemplateContent;
+  const content = x as unknown as EmailTemplateContent;
   if (validateTemplateVariables(content) !== null) {
     throw new Error('INVALID_EMAIL_TEMPLATE_SNAPSHOT');
   }
-  return x as EmailTemplateDraft;
+  return x as unknown as EmailTemplateDraft;
 }
 
 export function renderEventEmail(
