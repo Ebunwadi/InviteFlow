@@ -21,7 +21,7 @@
 - Confirmation expires after 48 hours. Recipient address/consent changes invalidate old action credentials.
 - Confirmation and unsubscribe tokens are domain- and purpose-bound HMACs based on the already configured ACCOUNT_ACTION_SECRET, independent of the invitation signing key.
 - Database records store a random 32-byte nonce and **only hashes of signed tokens**, not the raw link.
-- Action URLs place credentials in a fragment (`#token=...`). The client reads it and submits one JSON POST when the clicked email confirmation page opens. No bearer token is submitted via a server GET route/query. A browser that does not run JavaScript cannot complete auto-confirmation. Advanced mail scanners capable of executing JavaScript may still follow the link; the one-click UX is a deliberate trade-off.
+- Action URLs place credentials in a fragment (`#token=...`). Opening the link **does not send an API confirmation request**: the page only reads the fragment and clears it from the address bar. The verification or consent POST is made solely after a deliberate **button click**. Email link-preview scanners may visit a URL and execute JavaScript without consuming the token or changing consent. Fragments are not included in the initial HTTP GET or typical server access logs.
 - Explicit email category choices, five-minute resend cooldown, five confirmation requests per party per rolling 24 hours, plus API throttling.
 - A durable PostgreSQL email job is pinned to a preference version and address; stale or unsubscribed jobs are cancelled at send time.
 - SMTP/provider ACCEPTED is not inbox DELIVERED. Uncertain sends remain REVIEW, never blindly retried.
@@ -41,7 +41,7 @@
 1. Pull `feature/sprint-11-guest-notification-optin`. Run `npm ci`, `npm run db:generate`, `npm run db:migrate`, and `npm run dev`.
 2. Keep your working Gmail SMTP settings in `apps/api/.env` with `EMAIL_WORKER_ENABLED=true` and the already configured ACCOUNT_ACTION_SECRET and INVITATION_LINK_SECRET. Do not share secrets.
 3. From the same laptop, accept a published invitation and opt into one or both categories using an email inbox you control.
-4. Open the **confirmation email** in that inbox and click its confirmation link **once**. The page should show **Confirming…** and then success without another click.
+4. Open the **confirmation email** in that inbox. The page should show a **Confirm email preferences** button and remain pending until you click it. After clicking, the success message appears. Confirm that simply opening/reloading the URL does not activate the preference.
 5. Open the **welcome email**; verify it contains a working RSVP change link and independent unsubscribe link.
 6. Unsubscribe from that email. Reopen the invitation and verify that preferences show notifications off but RSVP remains intact.
 7. Check that a guest who declined cannot opt in, an expired/replayed confirmation link cannot activate consent, and unchecking both categories is rejected.
@@ -82,20 +82,26 @@ and restore-to-default action.
 - Account settings are private to each organiser. New organisers receive
   built-in account email copy until they save their own.
 
-### One-click confirmation UX
+### Scanner-resistant verification and confirmation
 
-Clicking **Verify email address** in the account email now lands on
-`/verify-email#token=...` and automatically sends the secure verification
-POST, displaying the success/error state without asking the user to click
-again. Clicking the guest confirmation email link does the same at
-`/notifications/confirm#token=...`. Both retain retry-on-error UI.
+The confirmation link now opens a simple review screen. Only the user pressing
+the **Verify my email** button on `/verify-email#token=...`, or **Confirm
+email preferences** on `/notifications/confirm#token=...`, triggers the
+secure one-time POST. Merely opening the URL, including through an email
+preview or a JavaScript-capable link scanner, **does not verify anything**.
+The same safeguard applies to unsubscribing: the user must press
+**Unsubscribe** on its own page.
 
-**Unsubscribe is intentionally different:** an email-security link scanner
-or unwanted click should not withdraw consent. Its page keeps a confirmation
-button, and nothing is unsubscribed on a GET request.
+The two-click sequence (email link, then confirmation button) is intentional.
+It prevents ordinary and JavaScript-capable email-link *preview* systems from
+consuming action tokens. No server GET performs a mutation and URL fragments
+are removed from the address bar after being captured by the browser.
+A highly interactive scanner that simulates button clicks is a residual
+risk, so never claim that this eliminates every imaginable automated action.
 
-Neither server GET route alone performs any state-changing action, and
-URL fragments are removed from the address bar after client capture.
-However, some modern email-security systems may execute JavaScript, so this
-cannot guarantee all scanners will avoid activating the link. A production
-security review must explicitly accept or revise this convenience trade-off.
+**Manual QA**: create fresh verification/guest-confirmation emails, follow
+their links in one browser, and verify the relevant account/consent state
+remains unchanged until the confirmation button is pressed. Then verify
+that the button completes the intended action and that replaying its link
+does not repeat it. Also test unsubscribe: viewing its link alone must
+not revoke any preferences.

@@ -12,7 +12,7 @@ CONFIRM and WELCOME messages are separate durable database jobs. Worker checks i
 
 A single contact preference per guest party is an intentional limitation. Per-attendee subscriptions, unsolicited campaign prevention, provider suppression webhooks and full GDPR consent/retention policies require additional development and review. Sprint 11 does not deliver scheduled reminders or updates, only consent verification and acknowledgement.
 
-## Configurable operational emails and one-click guest confirmation
+## Configurable operational emails and scanner-resistant confirmation
 
 The template system now covers all current flows: per-event invitation,
 reminder, update, guest email confirmation, and guest welcome; plus per-account
@@ -21,12 +21,17 @@ structured copy and frozen queue snapshots. The CTA URL, mandatory security
 disclosures and guest unsubscribe remain system-owned, so editable content
 does not compromise required actions.
 
-For confirmation and verification, the first click in the email opens a
-client-rendered page that immediately submits the bearer credential in a
-POST body. A server-side GET cannot mutate consent, and fragments are not
-sent to the HTTP server or common logs. This does not wholly prevent
-JS-enabled link scanners from consuming links; the UX-security trade-off
-should be reviewed before public deployment.
+Email verification and guest opt-in confirmation require an explicit
+button press after following the emailed link. The browser first captures
+the token from the URL fragment, removes the fragment from the address bar,
+and displays the action screen **without an automatic POST**. Only the
+button's click handler sends the token to the existing authenticated/purpose-
+restricted one-time POST action. The API does not mutate anything in a GET.
 
-Unsubscribe remains a deliberate page action rather than automatically
-submitting when the link opens, to avoid accidental removal by link scanners.
+This avoids the known risk from link preview scanners that fetch webpages
+or run JavaScript without human interaction; neither action token is spent
+on a passive page visit. The same principle applies to unsubscribe. There
+is an intentional second click in exchange for resistance to automatic link
+following. Highly interactive scanners capable of simulating button clicks
+remain a theoretical residual risk, as do stolen bearer tokens; this is
+not a claim of absolute bot-proof identity verification.

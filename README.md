@@ -16,7 +16,7 @@ the remaining launch gates below.
 - Sprint 9 adds email verification, secure password recovery and account-email queueing.
 - Sprint 10 adds event-specific email templates with safe variables, curated layouts, previews and versioned guest invitation emails.
 - Sprint 11 adds verified guest reminders/updates opt-in and self-service unsubscribe; actual reminder scheduling follows later.
-- **Every outgoing email type is configurable:** guest confirmation/welcome in the event studio; verification/reset in the account email studio. Verification/confirmation uses one email-link click.
+- **Every outgoing email type is configurable:** guest confirmation/welcome in the event studio; verification/reset in the account email studio. To prevent automatic email-link scanners from consuming tokens, confirmation requires a deliberate button click after opening the email link.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
 - Guest-party lists, allocated named seats, plus-ones and CSV import.
