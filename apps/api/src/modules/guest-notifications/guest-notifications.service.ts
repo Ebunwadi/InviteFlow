@@ -154,10 +154,24 @@ export class GuestNotificationsService {
     return this.transaction(async tx => {
       const preference = await tx.guestNotificationPreference.findUnique({
         where: { id: parsed.id },
+        include: {
+          party: {
+            include: {
+              rsvp: { select: { status: true } },
+              event: { select: { status: true } },
+              invitation: { select: { revokedAt: true } },
+            },
+          },
+        },
       });
+      // A guest who later declines, whose invitation is revoked, or whose
+      // event is archived cannot activate an old pending opt-in request.
       if (!preference || preference.status !== 'PENDING' ||
           preference.verificationTokenHash !== parsed.tokenHash ||
-          preference.verifyExpiresAt <= new Date()) {
+          preference.verifyExpiresAt <= new Date() ||
+          preference.party.rsvp?.status !== 'ATTENDING' ||
+          preference.party.event.status !== 'PUBLISHED' ||
+          !preference.party.invitation || preference.party.invitation.revokedAt) {
         throw new NotFoundException('Confirmation link invalid or expired');
       }
       const now = new Date();
