@@ -5,7 +5,6 @@ import { EventsService } from '../events/events.service';
 import { GuestsService } from '../guests/guests.service';
 import { TeamAccessService } from './team-access.service';
 import { TeamService } from './team.service';
-import { teamInvitationToken } from './team-invite-token';
 
 describe('Sprint 12 team RBAC — real PostgreSQL', () => {
   const db = new PrismaService();
