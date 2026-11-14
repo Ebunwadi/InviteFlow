@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { SessionGuard } from '../auth/session.guard';
-import type { RequestWithUser } from '../auth/session.guard';
+import { EventAccessGuard } from '../team/event-access.guard';
+import type { RequestWithEventAccess } from '../team/event-access.guard';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
@@ -9,78 +10,78 @@ import { UpdateSessionDto } from './dto/update-session.dto';
 
 /** Guard applies to every route; event IDs alone never grant access. */
 @Controller('events')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, EventAccessGuard)
 export class EventsController {
   constructor(private readonly events: EventsService) {}
 
   @Get()
-  list(@Req() req: RequestWithUser) {
+  list(@Req() req: RequestWithEventAccess) {
     return this.events.list(req.user.id);
   }
 
   @Post()
-  create(@Req() req: RequestWithUser, @Body() dto: CreateEventDto) {
+  create(@Req() req: RequestWithEventAccess, @Body() dto: CreateEventDto) {
     return this.events.create(req.user.id, dto);
   }
 
   // Register this static path before :eventId, otherwise "overview" could
   // be treated as an event identifier.
   @Get('overview')
-  overview(@Req() req: RequestWithUser) {
+  overview(@Req() req: RequestWithEventAccess) {
     return this.events.dashboardSummary(req.user.id);
   }
 
   @Get(':eventId')
-  one(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.events.one(req.user.id, eventId);
+  one(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.events.one((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Patch(':eventId')
-  update(@Req() req: RequestWithUser, @Param('eventId') eventId: string, @Body() dto: UpdateEventDto) {
-    return this.events.update(req.user.id, eventId, dto);
+  update(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string, @Body() dto: UpdateEventDto) {
+    return this.events.update((req.ownerForEvent ?? req.user.id), eventId, dto);
   }
 
   @Get(':eventId/revisions')
-  revisions(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.events.revisions(req.user.id, eventId);
+  revisions(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.events.revisions((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Post(':eventId/publish')
-  publish(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.events.publish(req.user.id, eventId);
+  publish(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.events.publish((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Post(':eventId/archive')
-  archive(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.events.archive(req.user.id, eventId);
+  archive(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.events.archive((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Post(':eventId/restore')
-  restore(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.events.restore(req.user.id, eventId);
+  restore(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.events.restore((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Delete(':eventId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.events.remove(req.user.id, eventId);
+  remove(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.events.remove((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Post(':eventId/sessions')
-  createSession(@Req() req: RequestWithUser, @Param('eventId') eventId: string, @Body() dto: CreateSessionDto) {
-    return this.events.createSession(req.user.id, eventId, dto);
+  createSession(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string, @Body() dto: CreateSessionDto) {
+    return this.events.createSession((req.ownerForEvent ?? req.user.id), eventId, dto);
   }
 
   @Patch(':eventId/sessions/:sessionId')
-  updateSession(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  updateSession(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('sessionId') sessionId: string, @Body() dto: UpdateSessionDto) {
-    return this.events.updateSession(req.user.id, eventId, sessionId, dto);
+    return this.events.updateSession((req.ownerForEvent ?? req.user.id), eventId, sessionId, dto);
   }
 
   @Delete(':eventId/sessions/:sessionId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  removeSession(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  removeSession(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('sessionId') sessionId: string) {
-    return this.events.removeSession(req.user.id, eventId, sessionId);
+    return this.events.removeSession((req.ownerForEvent ?? req.user.id), eventId, sessionId);
   }
 }

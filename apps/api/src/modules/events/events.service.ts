@@ -12,13 +12,29 @@ import { assertTimeZone, instant, titleSlug, validateWindow } from './event-vali
 export class EventsService {
   constructor(private readonly db: PrismaService) {}
 
-  /** Always scope by ownerId taken from the authenticated session, never user input. */
-  list(ownerId: string) {
-    return this.db.event.findMany({
-      where: { ownerId },
-      include: { _count: { select: { sessions: true } } },
+  /**
+   * The dashboard includes events owned by the user AND events whose team
+   * invitations they explicitly accepted. Pending/revoked members have no
+   * access. Membership role is returned for safe frontend navigation.
+   */
+  async list(userId: string) {
+    const rows = await this.db.event.findMany({
+      where: { OR: [
+        { ownerId: userId },
+        { teamMembers: { some: { userId, status: 'ACTIVE' } } },
+      ] },
+      include: {
+        _count: { select: { sessions: true } },
+        teamMembers: {
+          where: { userId, status: 'ACTIVE' }, select: { role: true },
+        },
+      },
       orderBy: { updatedAt: 'desc' },
     });
+    return rows.map(({ teamMembers, ...event }) => ({
+      ...event,
+      myRole: event.ownerId === userId ? 'OWNER' : teamMembers[0]?.role,
+    }));
   }
 
   /** Aggregate only this organiser's records for the dashboard cards.
@@ -26,10 +42,16 @@ export class EventsService {
    * RSVPs = parties with a current response (attending OR declined).
    */
   async dashboardSummary(ownerId: string) {
+    const availableEvents = {
+      OR: [
+        { ownerId },
+        { teamMembers: { some: { userId: ownerId, status: 'ACTIVE' as const } } },
+      ],
+    };
     const [eventCount, invitedGuests, rsvpResponses] = await Promise.all([
-      this.db.event.count({ where: { ownerId } }),
-      this.db.guest.count({ where: { party: { event: { ownerId } } } }),
-      this.db.rsvp.count({ where: { party: { event: { ownerId } } } }),
+      this.db.event.count({ where: availableEvents }),
+      this.db.guest.count({ where: { party: { event: availableEvents } } }),
+      this.db.rsvp.count({ where: { party: { event: availableEvents } } }),
     ]);
     return { eventCount, invitedGuests, rsvpResponses };
   }

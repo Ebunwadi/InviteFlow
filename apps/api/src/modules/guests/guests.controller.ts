@@ -4,60 +4,61 @@ import {
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { SessionGuard } from '../auth/session.guard';
-import type { RequestWithUser } from '../auth/session.guard';
+import { EventAccessGuard } from '../team/event-access.guard';
+import type { RequestWithEventAccess } from '../team/event-access.guard';
 import { GuestsService } from './guests.service';
 import {
   CreateGuestPartyDto, ImportGuestCsvDto, ResolveInvitationDto, UpdateGuestPartyDto,
 } from './dto/guest-party.dto';
 
 @Controller('events/:eventId/guest-parties')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, EventAccessGuard)
 export class GuestsController {
   constructor(private readonly guests: GuestsService) {}
 
   @Get()
-  list(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.guests.list(req.user.id, eventId);
+  list(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.guests.list((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Post()
-  create(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  create(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Body() dto: CreateGuestPartyDto) {
-    return this.guests.create(req.user.id, eventId, dto);
+    return this.guests.create((req.ownerForEvent ?? req.user.id), eventId, dto);
   }
 
   @Post('import')
   @HttpCode(HttpStatus.OK)
-  importCsv(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  importCsv(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Body() dto: ImportGuestCsvDto) {
-    return this.guests.importCsv(req.user.id, eventId, dto.csv);
+    return this.guests.importCsv((req.ownerForEvent ?? req.user.id), eventId, dto.csv);
   }
 
   @Patch(':partyId')
-  update(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  update(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('partyId') partyId: string, @Body() dto: UpdateGuestPartyDto) {
-    return this.guests.update(req.user.id, eventId, partyId, dto);
+    return this.guests.update((req.ownerForEvent ?? req.user.id), eventId, partyId, dto);
   }
 
   @Delete(':partyId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  async remove(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('partyId') partyId: string): Promise<void> {
-    await this.guests.remove(req.user.id, eventId, partyId);
+    await this.guests.remove((req.ownerForEvent ?? req.user.id), eventId, partyId);
   }
 
   @Post(':partyId/issue')
   @HttpCode(HttpStatus.OK)
-  issue(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  issue(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('partyId') partyId: string) {
-    return this.guests.issue(req.user.id, eventId, partyId);
+    return this.guests.issue((req.ownerForEvent ?? req.user.id), eventId, partyId);
   }
 
   @Post(':partyId/revoke')
   @HttpCode(HttpStatus.OK)
-  revoke(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  revoke(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('partyId') partyId: string) {
-    return this.guests.revoke(req.user.id, eventId, partyId);
+    return this.guests.revoke((req.ownerForEvent ?? req.user.id), eventId, partyId);
   }
 }
 

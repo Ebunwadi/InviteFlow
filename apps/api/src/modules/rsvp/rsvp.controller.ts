@@ -4,7 +4,8 @@ import {
 import type { Response } from 'express';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { SessionGuard } from '../auth/session.guard';
-import type { RequestWithUser } from '../auth/session.guard';
+import { EventAccessGuard } from '../team/event-access.guard';
+import type { RequestWithEventAccess } from '../team/event-access.guard';
 import { RsvpService } from './rsvp.service';
 import { RsvpTokenDto, SubmitRsvpDto } from './dto/submit-rsvp.dto';
 import { CorrectRsvpDto } from './dto/correct-rsvp.dto';
@@ -31,7 +32,7 @@ export class PublicRsvpController {
 }
 
 @Controller('events/:eventId/rsvps')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, EventAccessGuard)
 export class OrganiserRsvpController {
   constructor(
     private readonly service: RsvpService,
@@ -39,21 +40,21 @@ export class OrganiserRsvpController {
   ) {}
 
   @Get('summary')
-  summary(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.service.summary(req.user.id, eventId);
+  summary(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.service.summary((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Get('analytics')
-  analytics(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.reports.analytics(req.user.id, eventId);
+  analytics(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.reports.analytics((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Get('export/:kind')
   async exportCsv(
-    @Req() req: RequestWithUser, @Param('eventId') eventId: string,
+    @Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('kind') kind: string, @Res({ passthrough: true }) response: Response,
   ) {
-    const csv = await this.reports.exportCsv(req.user.id, eventId, kind);
+    const csv = await this.reports.exportCsv((req.ownerForEvent ?? req.user.id), eventId, kind);
     response.setHeader('Content-Type', 'text/csv; charset=utf-8');
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -64,16 +65,16 @@ export class OrganiserRsvpController {
   }
 
   @Get('parties/:partyId')
-  correctionDetail(@Req() req: RequestWithUser,
+  correctionDetail(@Req() req: RequestWithEventAccess,
     @Param('eventId') eventId: string, @Param('partyId') partyId: string) {
-    return this.service.partyForCorrection(req.user.id, eventId, partyId);
+    return this.service.partyForCorrection((req.ownerForEvent ?? req.user.id), eventId, partyId);
   }
 
   @Post('parties/:partyId/corrections')
   @HttpCode(HttpStatus.OK)
-  correct(@Req() req: RequestWithUser,
+  correct(@Req() req: RequestWithEventAccess,
     @Param('eventId') eventId: string, @Param('partyId') partyId: string,
     @Body() dto: CorrectRsvpDto) {
-    return this.service.correct(req.user.id, eventId, partyId, dto);
+    return this.service.correct((req.ownerForEvent ?? req.user.id), eventId, partyId, dto);
   }
 }
