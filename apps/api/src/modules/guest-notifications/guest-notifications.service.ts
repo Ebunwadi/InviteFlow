@@ -8,7 +8,7 @@ import {
 } from '../guests/invitation-token';
 import type { SubscribeGuestNotificationsDto } from './dto/notification-preferences.dto';
 import {
-  createNotificationCredential, parseNotificationToken,
+  createNotificationCredential, parseNotificationToken, notificationActionToken,
 } from './notification-token';
 
 const VERIFY_MS = 48 * 60 * 60_000;
@@ -215,11 +215,8 @@ export class GuestNotificationsService {
       where: { partyId: invite.partyId },
     });
     if (!pref || pref.status === 'UNSUBSCRIBED') return { unsubscribed: true };
-    const signed = createNotificationCredential(pref.id, pref.nonce);
     // Use the same guarded rotation as the emailed link.
-    const oldLink = (await import('./notification-token')).notificationActionToken(
-      'UNSUBSCRIBE', signed.id, signed.nonce,
-    );
+    const oldLink = notificationActionToken('UNSUBSCRIBE', pref.id, pref.nonce);
     return this.unsubscribe(oldLink);
   }
 }
