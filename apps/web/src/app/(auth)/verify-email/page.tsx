@@ -4,55 +4,52 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 
+/**
+ * Never consume a verification token just because the URL was visited:
+ * email security scanners can follow links and even run JavaScript.
+ *
+ * Opening this page only captures the fragment. A real button click is
+ * required before the browser POSTs the one-time credential.
+ */
 export default function VerifyEmailPage() {
   const tokenRef = useRef<string | null>(null);
-  const startedRef = useRef(false);
-  const [state, setState] = useState<'verifying' | 'verified' | 'error' | 'missing'>('verifying');
+  const submittingRef = useRef(false);
+  const [state, setState] = useState<'loading' | 'ready' | 'verifying' | 'verified' | 'error' | 'missing'>('loading');
   const [error, setError] = useState('');
 
-  async function verify(token: string, mounted: () => boolean) {
+  useEffect(() => {
+    // A URL fragment is not transmitted in a GET request. Capture and erase
+    // it before offering the action; support React Strict Mode double effects.
+    const urlToken = new URLSearchParams(window.location.hash.slice(1)).get('token');
+    if (urlToken) tokenRef.current = urlToken;
+    window.history.replaceState(null, '', window.location.pathname);
+
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setState(tokenRef.current ? 'ready' : 'missing');
+    });
+    return () => { active = false; };
+  }, []);
+
+  async function verify() {
+    const token = tokenRef.current;
+    if (!token || submittingRef.current) return;
+    submittingRef.current = true;
+    setState('verifying');
+    setError('');
     try {
-      // No mutating GET request: token lives in the fragment, and the browser
-      // sends exactly one POST after opening the clicked link.
-      await api<{message: string}>('/auth/verify-email', {
+      // The only call that consumes the token is inside this button handler.
+      await api<{ message: string }>('/auth/verify-email', {
         method: 'POST', body: JSON.stringify({ token }),
       });
       tokenRef.current = null;
-      if (mounted()) setState('verified');
+      setState('verified');
     } catch (cause) {
-      if (mounted()) {
-        setError(cause instanceof Error ? cause.message : 'Unable to verify email.');
-        setState('error');
-      }
+      setError(cause instanceof Error ? cause.message : 'Unable to verify email.');
+      setState('error');
+    } finally {
+      submittingRef.current = false;
     }
-  }
-
-  useEffect(() => {
-    const urlToken = new URLSearchParams(window.location.hash.slice(1)).get('token');
-    if (urlToken) {
-      tokenRef.current = urlToken;
-      window.history.replaceState(null, '', window.location.pathname);
-    }
-    let mounted = true;
-    // Defer the call so React Strict Mode's first effect cleanup can cancel it.
-    const frame = window.setTimeout(() => {
-      if (!mounted || startedRef.current) return;
-      const token = tokenRef.current;
-      if (!token) {
-        setState('missing');
-        return;
-      }
-      startedRef.current = true;
-      void verify(token, () => mounted);
-    }, 0);
-    return () => { mounted = false; window.clearTimeout(frame); };
-  }, []);
-
-  function retry() {
-    if (!tokenRef.current) return;
-    setState('verifying');
-    setError('');
-    void verify(tokenRef.current, () => true);
   }
 
   return <main className="min-h-screen flex items-center justify-center px-4 py-12">
@@ -62,20 +59,33 @@ export default function VerifyEmailPage() {
       </div>
       <div className="panel p-7 sm:p-9">
         <h1 className="font-serif text-4xl">Verify your email</h1>
+
+        {state === 'loading' && <p className="mt-5 text-[#315949]" role="status">
+          Preparing your verification…
+        </p>}
+        {(state === 'ready' || state === 'error') && <>
+          <p className="mt-5 text-[#637668] leading-6">
+            Confirm that this email address belongs to you. Your account will
+            only be verified after you choose the button below.
+          </p>
+          {state === 'error' && <p className="mt-4 text-red-700" role="alert">
+            {error}
+          </p>}
+          <button type="button" className="btn-primary w-full mt-7"
+            onClick={() => void verify()}>
+            {state === 'error' ? 'Try again' : 'Verify my email'}
+          </button>
+        </>}
         {state === 'verifying' && <p className="mt-5 text-[#315949]" role="status">
           Verifying your email address…
         </p>}
         {state === 'verified' && <p className="mt-5 text-[#315949]" role="status">
-          Your email address has been verified successfully! You can continue to InviteFlow.
+          Your email address has been verified successfully!
         </p>}
         {state === 'missing' && <p className="mt-5 text-red-700" role="alert">
-          No verification link was provided. Please open the link from your email.
+          No verification link was provided. Please open the link from your email
+          or request another verification email.
         </p>}
-        {state === 'error' && <>
-          <p role="alert" className="mt-5 text-red-700">{error}</p>
-          <button type="button" className="btn-secondary w-full mt-5"
-            onClick={retry}>Try verification again</button>
-        </>}
         <p className="text-sm mt-6 text-center">
           <Link className="font-semibold text-[#315949] hover:underline"
             href="/dashboard">Go to dashboard</Link>
