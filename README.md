@@ -63,11 +63,12 @@ For Sprint 9, generate an additional independent signing secret and set
 `ACCOUNT_ACTION_SECRET` in `apps/api/.env`. See
 `docs/SPRINT-09-WALKTHROUGH.md` for the password-recovery and verification flows.
 
-Preview **never sends real mail** (including recovery messages). A real sender
-needs explicit provider credentials and a publicly reachable HTTPS origin.
-Sprint 9 also supports **test-only personal Gmail SMTP**. Read
-`docs/SPRINT-09-WALKTHROUGH.md` to configure a Google App Password.
-Gmail mode is deliberately disallowed when NODE_ENV is production.
+Preview **never sends real mail** (including recovery messages). Resend
+requires provider credentials and a public HTTPS origin. Sprint 9 supports
+**test-only personal Gmail SMTP** with `http://localhost:3000` links when
+`NODE_ENV=development`. No tunnel is needed if the sender and recipient inboxes
+are accessed on the same laptop. See `docs/SPRINT-09-WALKTHROUGH.md`.
+Gmail mode is disabled in production.
 
 ## Common commands
 

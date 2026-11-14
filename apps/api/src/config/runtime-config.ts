@@ -31,16 +31,21 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
   }
   if (!production && mode === 'preview') return;
 
-  function origin(name: 'FRONTEND_URL' | 'PUBLIC_WEB_URL'): URL {
+  function origin(name: 'FRONTEND_URL' | 'PUBLIC_WEB_URL', allowLocalGmail = false): URL {
     let parsed: URL;
     try { parsed = new URL(env[name] ?? ''); }
     catch { throw new Error(name + ' must be a public HTTPS origin'); }
-    if (parsed.protocol !== 'https:' ||
+    // Gmail SMTP testing can link back to the same developer laptop.
+    // Never permit this exception for Resend or a production deployment.
+    const localhostGmail = allowLocalGmail && env.NODE_ENV === 'development' &&
+      mode === 'gmail' && parsed.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(parsed.hostname);
+    if ((!localhostGmail && (parsed.protocol !== 'https:' ||
         !parsed.hostname.includes('.') ||
-        ['localhost', '127.0.0.1'].includes(parsed.hostname) ||
+        ['localhost', '127.0.0.1'].includes(parsed.hostname))) ||
         parsed.username || parsed.password || parsed.pathname !== '/' ||
         parsed.search || parsed.hash) {
-      throw new Error(name + ' must be a public HTTPS origin');
+      throw new Error(name + ' must be a public HTTPS origin, except local Gmail development');
     }
     return parsed;
   }
@@ -72,7 +77,7 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
       throw new Error('Production ACCOUNT_ACTION_SECRET must be an independent 32+ byte secret');
     }
   }
-  if (mode !== 'preview') origin('PUBLIC_WEB_URL');
+  if (mode !== 'preview') origin('PUBLIC_WEB_URL', mode === 'gmail');
   if (mode === 'resend' && (!env.RESEND_API_KEY || !env.EMAIL_FROM)) {
     throw new Error('Real email sending requires RESEND_API_KEY and EMAIL_FROM');
   }

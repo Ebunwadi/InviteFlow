@@ -22,7 +22,12 @@ export function publicInvitationUrl(token: string): string {
   const configured = process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000';
   const url = new URL(configured);
   const local = ['localhost', '127.0.0.1'].includes(url.hostname);
-  if (deliveryMode() !== 'preview' && (url.protocol !== 'https:' || local)) {
+  // Only Gmail SMTP in development may send actionable localhost links:
+  // the recipient must open these links on the same computer.
+  const localhostGmail = deliveryMode() === 'gmail' &&
+    process.env.NODE_ENV === 'development' && url.protocol === 'http:' && local;
+  if (deliveryMode() !== 'preview' && !localhostGmail &&
+      (url.protocol !== 'https:' || local)) {
     throw new Error('Real email delivery requires a public HTTPS invitation URL');
   }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {

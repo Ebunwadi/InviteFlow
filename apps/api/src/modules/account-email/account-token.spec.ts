@@ -6,6 +6,7 @@ describe('account action links', () => {
   const oldSecret = process.env.ACCOUNT_ACTION_SECRET;
   const oldMode = process.env.EMAIL_DELIVERY_MODE;
   const oldOrigin = process.env.PUBLIC_WEB_URL;
+  const oldNodeEnv = process.env.NODE_ENV;
   beforeEach(() => {
     process.env.ACCOUNT_ACTION_SECRET = 'test-only-account-action-signing-secret-1234567890';
     process.env.EMAIL_DELIVERY_MODE = 'preview';
@@ -16,6 +17,7 @@ describe('account action links', () => {
       ['ACCOUNT_ACTION_SECRET', oldSecret],
       ['EMAIL_DELIVERY_MODE', oldMode],
       ['PUBLIC_WEB_URL', oldOrigin],
+      ['NODE_ENV', oldNodeEnv],
     ] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
@@ -34,6 +36,17 @@ describe('account action links', () => {
     expect(parseActionToken(token.slice(0, -1) + (token.endsWith('a') ? 'b' : 'a'),
       'RESET_PASSWORD')).toBeNull();
     expect(parseActionToken('garbage', 'RESET_PASSWORD')).toBeNull();
+  });
+
+  it('creates actionable account links for same-laptop Gmail SMTP tests', () => {
+    process.env.NODE_ENV = 'development';
+    process.env.EMAIL_DELIVERY_MODE = 'gmail';
+    process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
+    const token = actionToken('RESET_PASSWORD', randomUUID(), newActionNonce());
+    const url = accountActionUrl('RESET_PASSWORD', token);
+    expect(url).toContain('http://localhost:3000/reset-password#token=');
+    expect(new URL(url).search).toBe('');
+    expect(new URL(url).hash).toContain('token=');
   });
 
   it('creates fragment-only recovery URLs and escapes user content', () => {

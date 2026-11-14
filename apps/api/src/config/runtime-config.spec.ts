@@ -54,7 +54,7 @@ describe('production configuration safety', () => {
     expect(() => validateRuntimeConfig({ ...prod, SESSION_MAX_DAYS: '5' }))
       .toThrow(/session lifetime/);
   });
-  it('allows Gmail SMTP only in development with explicit credentials and HTTPS', () => {
+  it('allows Gmail SMTP on localhost only in development, with credentials', () => {
     const gmail = {
       NODE_ENV: 'development', EMAIL_DELIVERY_MODE: 'gmail',
       GMAIL_SMTP_USER: 'sender@gmail.com',
@@ -63,7 +63,19 @@ describe('production configuration safety', () => {
     };
     expect(() => validateRuntimeConfig(gmail)).not.toThrow();
     expect(() => validateRuntimeConfig({ ...gmail, PUBLIC_WEB_URL: 'http://localhost:3000' }))
-      .toThrow(/PUBLIC_WEB_URL/);
+      .not.toThrow();
+    expect(() => validateRuntimeConfig({ ...gmail, PUBLIC_WEB_URL: 'http://127.0.0.1:3000' }))
+      .not.toThrow();
+    for (const unsafe of [
+      'http://example.com', 'http://192.168.1.10:3000',
+      'http://localhost:3000/extra', 'http://localhost:3000?token=abc',
+      'http://user:password@localhost:3000',
+    ]) {
+      expect(() => validateRuntimeConfig({ ...gmail, PUBLIC_WEB_URL: unsafe }))
+        .toThrow(/PUBLIC_WEB_URL/);
+    }
+    expect(() => validateRuntimeConfig({ ...gmail, NODE_ENV: 'test',
+      PUBLIC_WEB_URL: 'http://localhost:3000' })).toThrow(/PUBLIC_WEB_URL/);
     expect(() => validateRuntimeConfig({ ...gmail, GMAIL_SMTP_APP_PASSWORD: '' }))
       .toThrow(/GMAIL_SMTP_APP_PASSWORD/);
     expect(() => validateRuntimeConfig({ ...gmail, GMAIL_SMTP_USER: 'forged@example.com' }))

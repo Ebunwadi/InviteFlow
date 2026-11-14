@@ -84,46 +84,62 @@ refresh the dashboard. Request a reset for a known and unknown email (both
 must show the same message). Change password, verify old sessions fail,
 new password works, and replay of the link is rejected.
 
-## Test sender: personal Gmail SMTP (development only)
+## Send real emails from Gmail — one-laptop localhost test
 
-If you want to **send FROM a personal @gmail.com address**, Resend's verified
-domain approach does not work for that sender. Use the optional Gmail SMTP
-transport introduced on this Sprint 9 branch. The Gmail transport is
-deliberately refused when `NODE_ENV=production`; it is not a scalable
-commercial invitation mailer.
+For this test, you can use a personal Gmail address as the **sender**. The
+recipient may be any other email inbox accessible in a browser on the **same
+laptop**. No HTTPS tunnel or public deployment is needed: the email contains
+links back to `http://localhost:3000`, where InviteFlow runs locally.
 
-1. Enable 2-Step Verification in Google Account settings. Create a dedicated
-   16-character **Google App Password** (if your account permits them).
-2. Put these values in `apps/api/.env` (local, gitignored):
+This exception is deliberately restricted to `EMAIL_DELIVERY_MODE=gmail`
+with `NODE_ENV=development` and a localhost/127.0.0.1 HTTP origin.
+Resend still requires a public HTTPS address, and Gmail sending is disabled
+in production. Do not forward these localhost links to other people or try
+them from a different computer/phone; `localhost` resolves to **their** device.
+
+1. In the Google account used as sender, enable 2-Step Verification, then
+   create a **Google App Password** (16 characters) if your account offers it.
+   Never use the regular Gmail password.
+2. On the Sprint 9 feature branch, install dependencies, start PostgreSQL,
+   generate Prisma, and apply migrations:
+
+```bash
+npm ci
+npm run db:up
+npm run db:generate
+npm run db:migrate
+```
+
+3. Keep your existing independent, randomly generated
+   `INVITATION_LINK_SECRET` and `ACCOUNT_ACTION_SECRET`. Add the following
+   **locally** to `apps/api/.env`:
 
 ```dotenv
 NODE_ENV=development
+FRONTEND_URL=http://localhost:3000
+PUBLIC_WEB_URL=http://localhost:3000
 EMAIL_DELIVERY_MODE=gmail
 EMAIL_WORKER_ENABLED=true
 GMAIL_SMTP_USER=youraddress@gmail.com
-GMAIL_SMTP_APP_PASSWORD=replace-with-your-16-character-app-password
-PUBLIC_WEB_URL=https://your-real-test-domain.trycloudflare.com
-FRONTEND_URL=https://your-real-test-domain.trycloudflare.com
-ACCOUNT_ACTION_SECRET=your-independent-existing-secret
+GMAIL_SMTP_APP_PASSWORD=YOUR_16_CHARACTER_APP_PASSWORD
 ```
 
-3. Run Next.js/NestJS locally, publish the web app through a temporary
-   HTTPS tunnel (e.g. `cloudflared tunnel --url http://localhost:3000`).
-   Set the actual tunnel origin above, then restart the API. Use only test
-   data; this tunnel makes the local web app reachable from the internet.
-4. Register a test organiser, or request verification for an existing
-   unverified organiser. Email goes FROM the authenticated Gmail address.
-5. Confirm receipt at the **recipient** mailbox (which may be a different
-   address). Test email verification and password reset separately.
-6. Check the Gmail account's Sent folder, then the recipient's inbox/spam.
-   SMTP ACCEPTED is *not* proof of mailbox delivery.
-7. After testing set `EMAIL_DELIVERY_MODE=preview`, stop the tunnel, and
-   revoke the Google App Password if it is no longer needed.
+4. Run `npm run dev`. Open `http://localhost:3000` in your laptop's browser.
+   Register a *different email inbox* you control as a test organiser (or use
+   an existing account and click `Resend verification`). Open the recipient
+   inbox on this same laptop; click `Verify email` and confirm the result.
+5. Use `Forgot password` for the same test organiser. Open the reset email
+   on this laptop, choose a new password, then confirm the old session and old
+   password no longer work. Verify the link cannot be used twice.
+6. For guest invitation tests, publish a test event and design, create a test
+   guest with a different inbox, issue the private link and use the event's
+   `Email invitations` page to send it. Check delivery status and RSVP.
+7. After testing, set `EMAIL_DELIVERY_MODE=preview`, restart the API and
+   revoke the dedicated app password if it is no longer needed.
 
-**Never put the Google App Password into chat, GitHub, examples or CI logs.**
-Only the app password is used; your ordinary Google password is never used.
-If Google does not permit App Passwords, switch to Gmail OAuth2 or a
-verified-domain transactional provider. Gmail's sending limits and anti-spam
-controls make it unsuitable as InviteFlow's eventual multi-organiser sending
-infrastructure. No Gmail provider webhooks or idempotent SMTP retries are
-implemented: unknown send outcomes remain in REVIEW.
+**Security notes:** Personal Gmail SMTP is a temporary development transport,
+not the production sending strategy. Do not commit or paste app passwords,
+real guest personal data or account recovery links into GitHub, logs or chat.
+SMTP ACCEPTED means Gmail accepted the message, not that it reached the inbox.
+An uncertain send remains REVIEW and is not automatically retried. For tests
+outside the laptop, use a genuine HTTPS staging deployment or tunnel.

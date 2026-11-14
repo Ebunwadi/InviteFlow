@@ -1,12 +1,18 @@
 import { EmailProvider, escapeEmailHtml, invitationEmail, publicInvitationUrl } from './email-provider';
 
 describe('safe invitation email composing and provider defaults', () => {
-  const original = { mode: process.env.EMAIL_DELIVERY_MODE, publicUrl: process.env.PUBLIC_WEB_URL };
+  const original = {
+    mode: process.env.EMAIL_DELIVERY_MODE,
+    publicUrl: process.env.PUBLIC_WEB_URL,
+    nodeEnv: process.env.NODE_ENV,
+  };
   afterEach(() => {
     if (original.mode === undefined) delete process.env.EMAIL_DELIVERY_MODE;
     else process.env.EMAIL_DELIVERY_MODE = original.mode;
     if (original.publicUrl === undefined) delete process.env.PUBLIC_WEB_URL;
     else process.env.PUBLIC_WEB_URL = original.publicUrl;
+    if (original.nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = original.nodeEnv;
   });
 
   it('escapes guest-supplied HTML and preserves the invitation URL', () => {
@@ -32,7 +38,20 @@ describe('safe invitation email composing and provider defaults', () => {
     process.env.PUBLIC_WEB_URL = 'https://inviteflow.example';
     expect(publicInvitationUrl('abc')).toBe('https://inviteflow.example/invite/abc');
     process.env.EMAIL_DELIVERY_MODE = 'gmail';
+    process.env.NODE_ENV = 'development';
     process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
+    expect(publicInvitationUrl('abc')).toBe('http://localhost:3000/invite/abc');
+    process.env.PUBLIC_WEB_URL = 'http://127.0.0.1:3000';
+    expect(publicInvitationUrl('abc')).toBe('http://127.0.0.1:3000/invite/abc');
+    for (const unsafe of ['http://example.com', 'http://192.168.1.10:3000']) {
+      process.env.PUBLIC_WEB_URL = unsafe;
+      expect(() => publicInvitationUrl('abc')).toThrow(/public HTTPS/);
+    }
+    process.env.NODE_ENV = 'test';
+    process.env.PUBLIC_WEB_URL = 'http://localhost:3000';
+    expect(() => publicInvitationUrl('abc')).toThrow(/public HTTPS/);
+    process.env.NODE_ENV = 'development';
+    process.env.EMAIL_DELIVERY_MODE = 'resend';
     expect(() => publicInvitationUrl('abc')).toThrow(/public HTTPS/);
   });
 
