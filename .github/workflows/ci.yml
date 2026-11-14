@@ -78,6 +78,7 @@ jobs:
           FRONTEND_URL: https://inviteflow.example
           PUBLIC_WEB_URL: https://inviteflow.example
           INVITATION_LINK_SECRET: ci-only-configuration-not-a-production-secret-12345678
+          ACCOUNT_ACTION_SECRET: ci-only-independent-account-action-signing-secret-0987654321
         run: docker compose -f compose.production.yml config --quiet
       - name: Build API container
         run: docker build --file deploy/Dockerfile --target api --tag inviteflow-api:ci .
