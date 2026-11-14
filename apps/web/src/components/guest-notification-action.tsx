@@ -10,6 +10,7 @@ export function GuestNotificationAction({ purpose }: {
   const [token, setToken] = useState<string | null>(null);
   const capturedToken = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const startedRef = useRef(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
@@ -23,21 +24,36 @@ export function GuestNotificationAction({ purpose }: {
     }
     // Deferring the state update avoids synchronous effect cascades, and
     // the ref survives React Strict Mode's double effect setup/cleanup.
-    const frame = window.setTimeout(() => setToken(capturedToken.current), 0);
+    const frame = window.setTimeout(() => {
+      const value = capturedToken.current;
+      setToken(value);
+      // Confirmation is one click from the email. It is a client-side POST,
+      // not a mutating GET; an email-scanner fetching the URL won't confirm.
+      // Never automatically unsubscribe: link scanners must not opt users out.
+      if (purpose === 'confirm' && value && !startedRef.current) {
+        startedRef.current = true;
+        void performAction(value);
+      }
+    }, 0);
     return () => window.clearTimeout(frame);
   }, []);
 
-  async function apply() {
-    if (!token || busy) return;
+  async function performAction(credential: string) {
     setBusy(true); setError('');
     try {
       await api('/public/guest-notifications/' + purpose, {
-        method: 'POST', body: JSON.stringify({ token }),
+        method: 'POST', body: JSON.stringify({ token: credential }),
       });
       setSuccess(true); setToken(null);
+      capturedToken.current = null;
     } catch {
       setError('This action link could not be used. It may have expired or already been replaced.');
     } finally { setBusy(false); }
+  }
+
+  function retry() {
+    if (busy || !token) return;
+    void performAction(token);
   }
 
   const confirm = purpose === 'confirm';
@@ -54,14 +70,17 @@ export function GuestNotificationAction({ purpose }: {
       </p> : <>
         <p className="mt-5 text-[#718176] leading-6">
           {confirm
-            ? 'Confirm that you want reminders and event updates at this email address.'
+            ? 'Your confirmation link is being verified automatically.'
             : 'Unsubscribe from event reminders and updates. Your RSVP will not be changed.'}
         </p>
-        {token && <button type="button" className="btn-primary mt-7"
-          disabled={busy} onClick={() => void apply()}>
-          {busy ? 'Saving…' : confirm ? 'Confirm email preferences' : 'Unsubscribe'}
+        {confirm && busy && <p role="status" className="mt-5 text-[#285d42]">
+          Confirming your email preferences…
+        </p>}
+        {token && (!confirm || !!error) && <button type="button" className="btn-primary mt-7"
+          disabled={busy} onClick={retry}>
+          {busy ? 'Saving…' : confirm ? 'Retry confirmation' : 'Unsubscribe'}
         </button>}
-        {!token && !error && <p className="mt-5 text-sm text-amber-800">
+        {!token && !error && !busy && <p className="mt-5 text-sm text-amber-800">
           This page needs the private link from your email.
         </p>}
         {error && <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>}
