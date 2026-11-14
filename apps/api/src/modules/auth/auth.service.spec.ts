@@ -20,7 +20,7 @@ describe('AuthService', () => {
       }),
       updateMany,
     } } as unknown as PrismaService;
-    const expiresAt = await new AuthService(db).refreshSession('an-active-token');
+    const expiresAt = await new AuthService(db, {} as never).refreshSession('an-active-token');
     expect(expiresAt.getTime()).toBeGreaterThan(existingExpiry.getTime());
     expect(expiresAt.getTime()).toBeLessThanOrEqual(createdAt.getTime() + 30 * 86400000);
     expect(updateMany).toHaveBeenCalledTimes(1);
@@ -67,7 +67,7 @@ describe('AuthService', () => {
       user: { findUnique: jest.fn().mockResolvedValue({ ...user, passwordHash: hashedPassword }) },
       session: { create: jest.fn() },
     } as unknown as PrismaService;
-    const service = new AuthService(prisma);
+    const service = new AuthService(prisma, {} as never);
     await expect(service.login({ email: user.email, password: 'wrong-password' }))
       .rejects.toThrow(UnauthorizedException);
     expect(prisma.session.create).not.toHaveBeenCalled();
@@ -79,9 +79,9 @@ describe('AuthService', () => {
       user: { findUnique: jest.fn().mockResolvedValue({ ...user, passwordHash: hashedPassword }) },
       session: { create: jest.fn().mockResolvedValue({}) },
     } as unknown as PrismaService;
-    const service = new AuthService(prisma);
+    const service = new AuthService(prisma, {} as never);
     const result = await service.login({ email: ' GUEST@example.com ', password: 'correct-password-123' });
-    expect(result.user).toEqual({ id: user.id, email: user.email, displayName: user.displayName });
+    expect(result.user).toEqual({ id: user.id, email: user.email, displayName: user.displayName, emailVerified: false });
     expect(prisma.session.create).toHaveBeenCalledTimes(1);
     expect(result.token).toBeDefined();
   });

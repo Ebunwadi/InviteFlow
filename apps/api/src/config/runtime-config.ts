@@ -63,6 +63,11 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
     }
     origin('FRONTEND_URL');
     origin('PUBLIC_WEB_URL');
+    if (!env.ACCOUNT_ACTION_SECRET || Buffer.byteLength(env.ACCOUNT_ACTION_SECRET, 'utf8') < 32 ||
+        env.ACCOUNT_ACTION_SECRET === env.INVITATION_LINK_SECRET ||
+        env.ACCOUNT_ACTION_SECRET === 'CHANGE_ME') {
+      throw new Error('Production ACCOUNT_ACTION_SECRET must be an independent 32+ byte secret');
+    }
   }
   if (mode === 'resend') {
     origin('PUBLIC_WEB_URL');

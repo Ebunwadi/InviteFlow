@@ -5,6 +5,7 @@ describe('production configuration safety', () => {
     NODE_ENV: 'production',
     DATABASE_URL: 'postgresql://user:secret@db.example:5432/inviteflow?sslmode=require',
     INVITATION_LINK_SECRET: 'f'.repeat(64),
+    ACCOUNT_ACTION_SECRET: 'e'.repeat(64),
     FRONTEND_URL: 'https://inviteflow.example',
     PUBLIC_WEB_URL: 'https://inviteflow.example',
     EMAIL_DELIVERY_MODE: 'preview',
@@ -33,6 +34,13 @@ describe('production configuration safety', () => {
     })).toThrow(/PostgreSQL TLS/);
     expect(() => validateRuntimeConfig({ ...prod, INVITATION_LINK_SECRET: 'CHANGE_ME' }))
       .toThrow(/signing secret/);
+  });
+  it('requires an independent account token secret in production', () => {
+    expect(() => validateRuntimeConfig({ ...prod, ACCOUNT_ACTION_SECRET: '' }))
+      .toThrow(/ACCOUNT_ACTION_SECRET/);
+    expect(() => validateRuntimeConfig({
+      ...prod, ACCOUNT_ACTION_SECRET: prod.INVITATION_LINK_SECRET,
+    })).toThrow(/ACCOUNT_ACTION_SECRET/);
   });
   it('rejects unsupported modes and invalid worker/session settings', () => {
     expect(() => validateRuntimeConfig({ ...prod, EMAIL_DELIVERY_MODE: 'unknown' }))

@@ -2,8 +2,10 @@ import { Module } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { SessionGuard } from './session.guard';
+import { AccountEmailModule } from '../account-email/account-email.module';
 
 @Module({
+  imports: [AccountEmailModule],
   controllers: [AuthController],
   providers: [AuthService, SessionGuard],
   exports: [AuthService, SessionGuard],
