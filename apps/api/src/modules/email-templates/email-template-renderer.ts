@@ -1,5 +1,7 @@
 /** Sprint 10 email templates: user text never becomes executable HTML or CSS. */
-export const EMAIL_TEMPLATE_PURPOSES = ['INVITATION', 'REMINDER', 'EVENT_UPDATE'] as const;
+/** Built-in workflow categories are fixed; CUSTOM rows are independent cards. */
+export const BUILT_IN_EMAIL_TEMPLATE_PURPOSES = ['INVITATION', 'REMINDER', 'EVENT_UPDATE'] as const;
+export const EMAIL_TEMPLATE_PURPOSES = [...BUILT_IN_EMAIL_TEMPLATE_PURPOSES, 'CUSTOM'] as const;
 export type EmailTemplatePurpose = typeof EMAIL_TEMPLATE_PURPOSES[number];
 export const EMAIL_TEMPLATE_LAYOUTS = ['CLASSIC', 'MINIMAL', 'ELEGANT'] as const;
 export type EmailTemplateLayout = typeof EMAIL_TEMPLATE_LAYOUTS[number];
@@ -49,6 +51,15 @@ export function defaultEmailTemplate(purpose: EmailTemplatePurpose): EmailTempla
     message: 'Hello {{guest_name}},\n\nA friendly reminder about {{event_name}} on {{event_date}}.\n\n{{venue_name}}',
     buttonText: 'View your invitation',
     footerText: 'Please use your private invitation link. Do not forward it.',
+  };
+  if (purpose === 'CUSTOM') return {
+    ...common,
+    subject: 'A message about {{event_name}}',
+    preheader: 'A personal message for {{guest_name}}',
+    headline: 'A message for you',
+    message: 'Hello {{guest_name}},\n\nWe wanted to share a message about {{event_name}}.\n\nAdd your own words here.',
+    buttonText: 'View event details',
+    footerText: 'Sent by the organiser of {{event_name}}.',
   };
   if (purpose === 'EVENT_UPDATE') return {
     ...common,

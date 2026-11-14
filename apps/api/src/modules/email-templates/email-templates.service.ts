@@ -7,7 +7,7 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import {
-  EMAIL_TEMPLATE_PURPOSES, defaultEmailTemplate, exampleTemplateContext,
+  BUILT_IN_EMAIL_TEMPLATE_PURPOSES, defaultEmailTemplate, exampleTemplateContext,
   renderEventEmail, validateTemplateVariables,
 } from './email-template-renderer';
 import type { EmailTemplateContent } from './email-template-renderer';
@@ -17,7 +17,7 @@ import type {
 } from './dto/manage-email-template.dto';
 
 const MAX_TEMPLATES_PER_EVENT = 30;
-const DEFAULT_NAMES: Record<EmailTemplatePurpose, string> = {
+const DEFAULT_NAMES: Record<Exclude<EmailTemplatePurpose, 'CUSTOM'>, string> = {
   INVITATION: 'Built-in invitation',
   REMINDER: 'Built-in reminder',
   EVENT_UPDATE: 'Built-in event update',
@@ -104,17 +104,20 @@ export class EmailTemplatesService {
     });
     // Map, then flatten: default (virtual) and persisted rows have different
     // ID types, so flatMap's single inferred element type would be too narrow.
-    return EMAIL_TEMPLATE_PURPOSES.map(purpose => {
-      const saved = rows.filter(row => row.purpose === purpose);
-      if (saved.length) return saved.map(row => this.row(row));
-      // Built-in virtual templates are selectable and previewable, but cannot
-      // be deleted. The first Save creates a new active named template.
-      return [{
+    // Always display exactly three built-in workflow cards. Additional saved
+    // designs and truly independent CUSTOM templates are returned alongside
+    // them, rather than appearing as sub-items nested under a category.
+    const primary = BUILT_IN_EMAIL_TEMPLATE_PURPOSES.map(purpose => {
+      const active = rows.find(row => row.purpose === purpose && row.isActive);
+      return active ? this.row(active) : {
         id: null, purpose, name: DEFAULT_NAMES[purpose],
         isCustom: false, isActive: true, version: 0,
         ...this.content(defaultEmailTemplate(purpose)),
-      }];
-    }).flat();
+      };
+    });
+    const additional = rows.filter(row =>
+      row.purpose === 'CUSTOM' || !row.isActive).map(row => this.row(row));
+    return [...primary, ...additional];
   }
 
   /** Backwards-compatible save for the active template / built-in default. */
@@ -122,6 +125,9 @@ export class EmailTemplatesService {
     ownerId: string, eventId: string, purpose: EmailTemplatePurpose,
     dto: SaveEmailTemplateDto,
   ) {
+    if (purpose === 'CUSTOM') {
+      throw new BadRequestException('Create custom templates with New template');
+    }
     await this.writable(ownerId, eventId);
     const content = this.editable(dto);
     return this.transaction(async tx => {
@@ -166,7 +172,9 @@ export class EmailTemplatesService {
       const result = await tx.eventEmailTemplate.create({
         data: {
           eventId, purpose: dto.purpose, name,
-          isActive: !active, ...content,
+          // Custom designs are independent standalone templates, not
+          // automatic invitation/reminder/update workflow replacements.
+          isActive: dto.purpose !== 'CUSTOM' && !active, ...content,
         },
       });
       return this.row(result);
@@ -205,6 +213,11 @@ export class EmailTemplatesService {
         where: { id: templateId, eventId },
       });
       if (!target) throw new NotFoundException('Saved email template not found');
+      if (target.purpose === 'CUSTOM') {
+        throw new ConflictException(
+          'Standalone custom templates are not connected to a sending workflow yet',
+        );
+      }
       if (target.isActive) return this.row(target);
       // Order matters: the partial unique index permits only one active
       // design per event/purpose, even under concurrent requests.

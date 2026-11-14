@@ -394,6 +394,7 @@ enum EmailTemplatePurpose {
   INVITATION
   REMINDER
   EVENT_UPDATE
+  CUSTOM
 }
 
 enum EmailTemplateLayout {
