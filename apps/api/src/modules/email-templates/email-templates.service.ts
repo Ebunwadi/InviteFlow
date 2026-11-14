@@ -15,12 +15,15 @@ import type { SaveEmailTemplateDto } from './dto/save-email-template.dto';
 import type {
   CreateEmailTemplateDto, UpdateEmailTemplateDto,
 } from './dto/manage-email-template.dto';
+import { renderGuestWorkflowEmail } from '../guest-notifications/guest-email-template';
 
 const MAX_TEMPLATES_PER_EVENT = 30;
 const DEFAULT_NAMES: Record<Exclude<EmailTemplatePurpose, 'CUSTOM'>, string> = {
   INVITATION: 'Built-in invitation',
   REMINDER: 'Built-in reminder',
   EVENT_UPDATE: 'Built-in event update',
+  GUEST_CONFIRMATION: 'Built-in guest confirmation',
+  GUEST_WELCOME: 'Built-in guest welcome',
 };
 
 /**
@@ -278,7 +281,19 @@ export class EmailTemplatesService {
       context.venue_name = [session.venueName, session.venueAddress]
         .filter(Boolean).join(' · ') || 'See the invitation for the venue';
     }
-    const message = renderEventEmail(content, context);
+    // Preview the *same* mandatory confirmation, RSVP and unsubscribe
+    // sections that the queued guest workflow email will contain.
+    const message = purpose === 'GUEST_CONFIRMATION' || purpose === 'GUEST_WELCOME'
+      ? renderGuestWorkflowEmail(
+          purpose === 'GUEST_CONFIRMATION' ? 'CONFIRM' : 'WELCOME',
+          content, context,
+          {
+            confirm: 'https://example.invalid/notifications/confirm#token=preview-only',
+            rsvp: 'https://example.invalid/invite/preview-only',
+            unsubscribe: 'https://example.invalid/notifications/unsubscribe#token=preview-only',
+          },
+        )
+      : renderEventEmail(content, context);
     return {
       purpose, subject: message.subject, text: message.text,
       html: message.html, previewOnly: true,

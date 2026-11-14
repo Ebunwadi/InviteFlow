@@ -8,6 +8,8 @@ import {
   notificationActionToken, notificationTokenHash,
 } from './notification-token';
 import { notificationEmail, notificationLinks } from './notification-email.message';
+import { templateFromSnapshot } from '../email-templates/email-template-renderer';
+import { renderGuestWorkflowEmail } from './guest-email-template';
 
 const LEASE_MS = 90_000;
 const MAX_ATTEMPTS = 3;
@@ -120,10 +122,19 @@ export class GuestNotificationsWorker implements OnModuleInit, OnModuleDestroy {
         }
         invitation = candidate;
       }
-      message = notificationEmail(
-        job.kind, party.event.title, party.label,
-        notificationLinks(pref.id, pref.nonce, invitation),
-      );
+      const links = notificationLinks(pref.id, pref.nonce, invitation);
+      if (job.templateSnapshot === null) {
+        // Legacy jobs were created before guest workflow templates existed.
+        message = notificationEmail(job.kind, party.event.title, party.label, links);
+      } else {
+        const template = templateFromSnapshot(job.templateSnapshot);
+        const expected = job.kind === 'CONFIRM' ? 'GUEST_CONFIRMATION' : 'GUEST_WELCOME';
+        if (template.purpose !== expected) throw new Error('INVALID_GUEST_WORKFLOW_TEMPLATE');
+        message = renderGuestWorkflowEmail(job.kind, template, {
+          guest_name: party.label, event_name: party.event.title,
+          event_date: '', venue_name: '', invitation_link: '',
+        }, links);
+      }
     } catch {
       await this.db.guestNotificationEmailJob.updateMany({
         where: { id, status: 'PROCESSING' },

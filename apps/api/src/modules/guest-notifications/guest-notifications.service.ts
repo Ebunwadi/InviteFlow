@@ -10,6 +10,9 @@ import type { SubscribeGuestNotificationsDto } from './dto/notification-preferen
 import {
   createNotificationCredential, parseNotificationToken, notificationActionToken,
 } from './notification-token';
+import {
+  defaultEmailTemplate, snapshotEmailTemplate,
+} from '../email-templates/email-template-renderer';
 
 const VERIFY_MS = 48 * 60 * 60_000;
 const RESEND_COOLDOWN_MS = 5 * 60_000;
@@ -112,6 +115,11 @@ export class GuestNotificationsService {
       if (sentRecently >= MAX_REQUESTS_PER_DAY) return;
 
       const credential = createNotificationCredential(old?.id);
+      const configured = await tx.eventEmailTemplate.findFirst({
+        where: { eventId: invite.party.eventId, purpose: 'GUEST_CONFIRMATION', isActive: true },
+      });
+      const snapshot = snapshotEmailTemplate('GUEST_CONFIRMATION',
+        configured?.version ?? 0, configured ?? defaultEmailTemplate('GUEST_CONFIRMATION'));
       const data = {
         email, status: 'PENDING' as const,
         remindersEnabled: dto.reminders, updatesEnabled: dto.updates,
@@ -132,6 +140,7 @@ export class GuestNotificationsService {
           data: {
             preferenceId: updated.id, preferenceVersion: updated.version,
             recipient: email, kind: 'CONFIRM',
+            templateSnapshot: snapshot as unknown as Prisma.InputJsonValue,
           },
         });
       } else {
@@ -139,7 +148,8 @@ export class GuestNotificationsService {
           data: {
             id: credential.id, partyId: invite.partyId, ...data,
             emailJobs: { create: { recipient: email, preferenceVersion: 1,
-              kind: 'CONFIRM' } },
+              kind: 'CONFIRM',
+              templateSnapshot: snapshot as unknown as Prisma.InputJsonValue } },
           },
         });
       }
@@ -184,10 +194,16 @@ export class GuestNotificationsService {
         data: { status: 'ACTIVE', verifiedAt: now, version: { increment: 1 } },
       });
       if (!updated.count) throw new ConflictException('Link already used. Reload the page');
+      const configured = await tx.eventEmailTemplate.findFirst({
+        where: { eventId: preference.party.eventId, purpose: 'GUEST_WELCOME', isActive: true },
+      });
+      const snapshot = snapshotEmailTemplate('GUEST_WELCOME',
+        configured?.version ?? 0, configured ?? defaultEmailTemplate('GUEST_WELCOME'));
       await tx.guestNotificationEmailJob.create({
         data: {
           preferenceId: preference.id, preferenceVersion: preference.version + 1,
           recipient: preference.email, kind: 'WELCOME',
+          templateSnapshot: snapshot as unknown as Prisma.InputJsonValue,
         },
       });
       return { confirmed: true };
