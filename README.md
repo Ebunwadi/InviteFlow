@@ -6,7 +6,7 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–9 merged; Sprint 10 email templates are in
+**Project status:** Sprints 1–10 merged; Sprint 11 guest notification preferences are in
 development on a feature branch. This repository is **not certified for public launch**. See
 the remaining launch gates below.
 
@@ -15,6 +15,7 @@ the remaining launch gates below.
 - Organiser registration, login, and sliding HttpOnly server-side sessions.
 - Sprint 9 adds email verification, secure password recovery and account-email queueing.
 - Sprint 10 adds event-specific email templates with safe variables, curated layouts, previews and versioned guest invitation emails.
+- Sprint 11 adds verified guest reminders/updates opt-in and self-service unsubscribe; actual reminder scheduling follows later.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
 - Guest-party lists, allocated named seats, plus-ones and CSV import.
@@ -84,6 +85,12 @@ reminder and event-update emails. Saved Invitation designs are used for newly
 queued guest invitations. Reminder and update sending is not yet implemented.
 See `docs/SPRINT-10-WALKTHROUGH.md`.
 
+Sprint 11: attending guests can optionally enter an email address for reminders
+and updates on the invitation page. The mailbox must be confirmed before
+activation. A welcome email includes the RSVP link and a no-login unsubscribe.
+Existing Gmail localhost testing continues to work; no new secrets are required.
+See `docs/SPRINT-11-WALKTHROUGH.md`.
+
 ## Common commands
 
 ```bash
@@ -136,6 +143,7 @@ See:
 - `docs/SPRINT-07-WALKTHROUGH.md`: safe email preview and Resend setup.
 - `docs/SPRINT-09-WALKTHROUGH.md`: account verification and password recovery.
 - `docs/SPRINT-10-WALKTHROUGH.md`: per-event email template editing, safe variables, previews and delivery.
+- `docs/SPRINT-11-WALKTHROUGH.md`: verified guest consent, welcome email and unsubscribe.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml
