@@ -242,7 +242,6 @@ export function exampleTemplateContext(eventName: string): EmailTemplateContext 
     event_date: 'Saturday, 10 April 2027',
     venue_name: 'The Celebration Hall',
     invitation_link: 'https://example.invalid/invite/preview-only',
-    action_link: 'https://example.invalid/invite/preview-only',
     expires_in: '24 hours',
   };
 }
