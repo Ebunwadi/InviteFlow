@@ -3,6 +3,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, AccountActionPurpose } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { newActionNonce, actionToken, actionTokenHash } from './account-token';
+import { snapshotEmailTemplate } from '../email-templates/email-template-renderer';
+import { defaultAccountTemplate } from './account-email.template';
 
 const COOLDOWN_MS = 5 * 60_000;
 const VERIFY_LIFETIME_MS = 24 * 60 * 60_000;
@@ -24,10 +26,18 @@ export class AccountEmailService {
     const signed = actionToken(purpose, id, nonce);
     const expiresAt = new Date(Date.now() +
       (purpose === 'VERIFY_EMAIL' ? VERIFY_LIFETIME_MS : RESET_LIFETIME_MS));
+    const configured = await tx.accountEmailTemplate.findUnique({
+      where: { userId_purpose: { userId, purpose } },
+    });
+    // A pending security email keeps the design present at request time.
+    const snapshot = snapshotEmailTemplate(purpose, configured?.version ?? 0,
+      configured ?? defaultAccountTemplate(purpose));
     await tx.accountActionToken.create({
       data: { id, userId, recipient, purpose, nonce,
         tokenHash: actionTokenHash(signed), expiresAt,
-        emailJob: { create: { recipient } } },
+        emailJob: { create: {
+          recipient, templateSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+        } } },
     });
   }
 

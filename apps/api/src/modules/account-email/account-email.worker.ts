@@ -3,6 +3,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { EmailProvider, EmailProviderError } from '../delivery/email-provider';
 import { actionToken, actionTokenHash } from './account-token';
 import { accountActionEmail, accountActionUrl } from './account-email.message';
+import { templateFromSnapshot } from '../email-templates/email-template-renderer';
+import { renderAccountTemplate } from './account-email.template';
 
 const LEASE_MS = 90_000;
 const MAX_ATTEMPTS = 3;
@@ -76,8 +78,16 @@ export class AccountEmailWorker implements OnModuleInit, OnModuleDestroy {
     try {
       const token = actionToken(tokenRecord.purpose, tokenRecord.id, tokenRecord.nonce);
       if (actionTokenHash(token) !== tokenRecord.tokenHash) throw new Error('ROTATED_SIGNING_KEY');
-      message = accountActionEmail(tokenRecord.purpose,
-        tokenRecord.user.displayName, accountActionUrl(tokenRecord.purpose, token));
+      const link = accountActionUrl(tokenRecord.purpose, token);
+      if (job.templateSnapshot === null) {
+        // Pre-Sprint-11 jobs keep their original formatting.
+        message = accountActionEmail(tokenRecord.purpose, tokenRecord.user.displayName, link);
+      } else {
+        const template = templateFromSnapshot(job.templateSnapshot);
+        if (template.purpose !== tokenRecord.purpose) throw new Error('INVALID_ACCOUNT_TEMPLATE_PURPOSE');
+        message = renderAccountTemplate(tokenRecord.purpose, template,
+          tokenRecord.user.displayName, link);
+      }
     } catch {
       await this.db.accountEmailJob.updateMany({
         where: { id, status: 'PROCESSING' },
