@@ -10,8 +10,11 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
   }
 
   const mode = env.EMAIL_DELIVERY_MODE ?? 'preview';
-  if (!['preview', 'resend'].includes(mode)) {
-    throw new Error('EMAIL_DELIVERY_MODE must be preview or resend');
+  if (!['preview', 'resend', 'gmail'].includes(mode)) {
+    throw new Error('EMAIL_DELIVERY_MODE must be preview, resend or gmail');
+  }
+  if (mode === 'gmail' && production) {
+    throw new Error('Gmail SMTP is only supported for local/staging testing');
   }
   if (env.EMAIL_WORKER_ENABLED && !['true', 'false'].includes(env.EMAIL_WORKER_ENABLED)) {
     throw new Error('EMAIL_WORKER_ENABLED must be true or false');
@@ -26,18 +29,23 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
       !Number.isInteger(maxDays) || maxDays < 7 || maxDays < idleDays || maxDays > 90) {
     throw new Error('Invalid session lifetime configuration');
   }
-  if (!production && mode !== 'resend') return;
+  if (!production && mode === 'preview') return;
 
-  function origin(name: 'FRONTEND_URL' | 'PUBLIC_WEB_URL'): URL {
+  function origin(name: 'FRONTEND_URL' | 'PUBLIC_WEB_URL', allowLocalGmail = false): URL {
     let parsed: URL;
     try { parsed = new URL(env[name] ?? ''); }
     catch { throw new Error(name + ' must be a public HTTPS origin'); }
-    if (parsed.protocol !== 'https:' ||
+    // Gmail SMTP testing can link back to the same developer laptop.
+    // Never permit this exception for Resend or a production deployment.
+    const localhostGmail = allowLocalGmail && env.NODE_ENV === 'development' &&
+      mode === 'gmail' && parsed.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(parsed.hostname);
+    if ((!localhostGmail && (parsed.protocol !== 'https:' ||
         !parsed.hostname.includes('.') ||
-        ['localhost', '127.0.0.1'].includes(parsed.hostname) ||
+        ['localhost', '127.0.0.1'].includes(parsed.hostname))) ||
         parsed.username || parsed.password || parsed.pathname !== '/' ||
         parsed.search || parsed.hash) {
-      throw new Error(name + ' must be a public HTTPS origin');
+      throw new Error(name + ' must be a public HTTPS origin, except local Gmail development');
     }
     return parsed;
   }
@@ -63,11 +71,18 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
     }
     origin('FRONTEND_URL');
     origin('PUBLIC_WEB_URL');
-  }
-  if (mode === 'resend') {
-    origin('PUBLIC_WEB_URL');
-    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
-      throw new Error('Real email sending requires RESEND_API_KEY and EMAIL_FROM');
+    if (!env.ACCOUNT_ACTION_SECRET || Buffer.byteLength(env.ACCOUNT_ACTION_SECRET, 'utf8') < 32 ||
+        env.ACCOUNT_ACTION_SECRET === env.INVITATION_LINK_SECRET ||
+        env.ACCOUNT_ACTION_SECRET === 'CHANGE_ME') {
+      throw new Error('Production ACCOUNT_ACTION_SECRET must be an independent 32+ byte secret');
     }
+  }
+  if (mode !== 'preview') origin('PUBLIC_WEB_URL', mode === 'gmail');
+  if (mode === 'resend' && (!env.RESEND_API_KEY || !env.EMAIL_FROM)) {
+    throw new Error('Real email sending requires RESEND_API_KEY and EMAIL_FROM');
+  }
+  if (mode === 'gmail' && (!/^[a-z0-9.+_-]+@gmail\.com$/i.test(env.GMAIL_SMTP_USER ?? '') ||
+      (env.GMAIL_SMTP_APP_PASSWORD ?? '').replace(/\s+/g, '').length < 16)) {
+    throw new Error('Gmail SMTP requires GMAIL_SMTP_USER and GMAIL_SMTP_APP_PASSWORD');
   }
 }

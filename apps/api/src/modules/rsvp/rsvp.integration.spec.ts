@@ -103,6 +103,42 @@ describe('RSVP engine (PostgreSQL)', () => {
     expect(first.attendees).toHaveLength(2);
     expect((await rsvps.status(a.token)).response).toMatchObject({ status: 'ATTENDING', revision: 1 });
 
+    // Regression: the old Edit form sent all fields even when only the email
+    // changed. A responded party must accept a contact-only edit without
+    // deleting guest IDs, changing seats, or revoking the active invitation.
+    await expect(guests.update(other.id, event.id, family.id, {
+      contactEmail: 'attacker@example.test',
+    })).rejects.toThrow(NotFoundException);
+    const contactEdit = await guests.update(organiser.id, event.id, family.id, {
+      label: 'Updated first family',
+      contactEmail: '  NEW.EMAIL@EXAMPLE.TEST ',
+      contactPhone: '+447700900000',
+      guestNames: ['Ada Okafor'], // unchanged; older clients include this
+      allowedSeats: 2,            // unchanged
+      sessionIds: [dinner.id, ceremony.id], // unchanged set, different order
+    });
+    expect(contactEdit.contactEmail).toBe('new.email@example.test');
+    expect(contactEdit.contactPhone).toBe('+447700900000');
+    expect(contactEdit.label).toBe('Updated first family');
+    expect(contactEdit.guests.map(g => g.id)).toEqual([family.guests[0].id]);
+    expect(contactEdit.allowedSeats).toBe(2);
+    expect(contactEdit.invitation?.revokedAt).toBeNull();
+    expect((await guests.resolve(a.token)).guestParty.members[0].id).toBe(family.guests[0].id);
+    expect((await rsvps.status(a.token)).response).toMatchObject({
+      status: 'ATTENDING', revision: 1,
+    });
+    const emailOnly = await guests.update(organiser.id, event.id, family.id, {
+      contactEmail: 'second-inbox@example.test',
+    });
+    expect(emailOnly.contactEmail).toBe('second-inbox@example.test');
+    expect(emailOnly.invitation?.revokedAt).toBeNull();
+    await expect(guests.update(organiser.id, event.id, family.id, {
+      allowedSeats: 3,
+    })).rejects.toThrow(ConflictException);
+    await expect(guests.update(organiser.id, event.id, family.id, {
+      sessionIds: [dinner.id],
+    })).rejects.toThrow(ConflictException);
+
     // Replay doesn't insert a second RSVP or consume extra capacity.
     expect(await rsvps.submit(firstRequest)).toEqual(first);
     expect(await db.rsvpHistory.count({ where: { partyId: family.id } })).toBe(1);

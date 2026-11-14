@@ -16,7 +16,7 @@ export type EmailDelivery = {
 };
 
 export type EmailDeliverySettings = {
-  mode: 'preview' | 'resend';
+  mode: 'preview' | 'resend' | 'gmail';
   workerEnabled: boolean;
 };
 

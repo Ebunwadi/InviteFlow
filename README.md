@@ -6,13 +6,14 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–7 merged; Sprint 8 production-readiness work is
-under review. This repository is **not certified for public launch**. See
+**Project status:** Sprints 1–8 merged; Sprint 9 account recovery is in
+development on a feature branch. This repository is **not certified for public launch**. See
 the remaining launch gates below.
 
 ## Features
 
 - Organiser registration, login, and sliding HttpOnly server-side sessions.
+- Sprint 9 adds email verification, secure password recovery and account-email queueing.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
 - Guest-party lists, allocated named seats, plus-ones and CSV import.
@@ -58,8 +59,16 @@ EMAIL_WORKER_ENABLED=true
 PUBLIC_WEB_URL=http://localhost:3000
 ```
 
-Preview **never sends real mail**. A real sender needs explicit provider
-credentials and a publicly reachable HTTPS invitation origin.
+For Sprint 9, generate an additional independent signing secret and set
+`ACCOUNT_ACTION_SECRET` in `apps/api/.env`. See
+`docs/SPRINT-09-WALKTHROUGH.md` for the password-recovery and verification flows.
+
+Preview **never sends real mail** (including recovery messages). Resend
+requires provider credentials and a public HTTPS origin. Sprint 9 supports
+**test-only personal Gmail SMTP** with `http://localhost:3000` links when
+`NODE_ENV=development`. No tunnel is needed if the sender and recipient inboxes
+are accessed on the same laptop. See `docs/SPRINT-09-WALKTHROUGH.md`.
+Gmail mode is disabled in production.
 
 ## Common commands
 
@@ -111,6 +120,7 @@ See:
 - `deploy/Dockerfile` and `compose.production.yml`: non-root container
   images and a separate one-shot migration service.
 - `docs/SPRINT-07-WALKTHROUGH.md`: safe email preview and Resend setup.
+- `docs/SPRINT-09-WALKTHROUGH.md`: account verification and password recovery.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml
@@ -126,8 +136,8 @@ request IDs/logging. These are useful controls, but **not a replacement for
 a security review**.
 
 Before inviting real public users or handling personal data at scale:
-- Decide and implement organiser email verification and password recovery
-  (intentionally deferred in earlier sprints), plus access-recovery policy.
+- Complete staging and mailbox verification of Sprint 9 email verification and
+  password recovery, plus privileged-account access-recovery policy.
 - Test an HTTPS deployment, managed PostgreSQL TLS, encrypted backups and a
   real restore/rollback procedure.
 - Confirm GDPR retention/deletion rules for guests, exported CSV files,

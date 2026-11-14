@@ -36,6 +36,17 @@ const nextConfig: NextConfig = {
         { key: 'Cache-Control', value: 'private, no-store' },
         { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
       ] },
+      // Account links use fragments, but apply no-store/no-referrer as defence in depth.
+      { source: '/reset-password', headers: [
+        { key: 'Cache-Control', value: 'private, no-store' },
+        { key: 'Referrer-Policy', value: 'no-referrer' },
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+      ] },
+      { source: '/verify-email', headers: [
+        { key: 'Cache-Control', value: 'private, no-store' },
+        { key: 'Referrer-Policy', value: 'no-referrer' },
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+      ] },
       // Authenticated dashboards display names, contact details and RSVPs.
       { source: '/dashboard/:path*', headers: [
         { key: 'Cache-Control', value: 'private, no-store' },

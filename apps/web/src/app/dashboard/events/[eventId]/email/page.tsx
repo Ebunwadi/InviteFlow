@@ -106,6 +106,7 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
     <div className="panel p-5 mt-8 space-y-2">
       <p className="flex items-center gap-2 font-semibold text-[#244f42]">
         <Mail size={18}/> {settings.mode === 'preview' ? 'Preview mode — nothing is emailed'
+          : settings.mode === 'gmail' ? 'Real email mode — Gmail SMTP (testing only)'
           : 'Real email mode — Resend provider'}
       </p>
       {!settings.workerEnabled && <p className="text-sm text-amber-800 flex items-start gap-2">

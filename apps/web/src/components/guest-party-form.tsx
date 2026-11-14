@@ -79,7 +79,12 @@ export function GuestPartyForm({
         </label>)}
       </div>
     </fieldset>
-    {initial && <p className="text-xs text-amber-800">Changing guest names, seats or eligible sessions will revoke the old link. Create a new one and share it again.</p>}
+    {initial && <p className="text-xs text-amber-800">
+      Contact email, phone and party label can be updated even after an RSVP, without
+      changing attendance or invalidating the invitation link. Guest names, seats and
+      eligible sessions cannot be changed here after a response. Before a response,
+      changing those fields revokes the old link.
+    </p>}
     {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
     <div className="flex gap-3">
       <button className="btn-primary" type="submit" disabled={busy || !sessions.length}>

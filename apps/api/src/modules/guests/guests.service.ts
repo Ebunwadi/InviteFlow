@@ -95,22 +95,40 @@ export class GuestsService {
     const names = dto.guestNames ?? party.guests.map(guest => guest.fullName);
     const seats = dto.allowedSeats ?? party.allowedSeats;
     this.validateNames(names, seats);
-    this.validateContacts(dto.contactPhone ?? party.contactPhone, dto.contactEmail ?? party.contactEmail);
+    // Validate normalized input, matching the trimmed/lowercased values persisted below.
+    this.validateContacts(dto.contactPhone?.trim() ?? party.contactPhone,
+      dto.contactEmail?.trim() ?? party.contactEmail);
     if (dto.sessionIds !== undefined) {
       this.validateSessions(event.sessions.map(s => s.id), dto.sessionIds);
     }
-    // A changed invitation audience/allowance invalidates any previously shared bearer link.
-    const audienceChanged = dto.guestNames !== undefined ||
-      dto.sessionIds !== undefined || dto.allowedSeats !== undefined;
-    // Attendance is now persisted against named guests and session eligibility.
-    // Changing those after an RSVP would silently corrupt confirmed seats.
-    // Organiser correction tools arrive in Sprint 6.
+    // The edit form may supply unchanged fields. Only *actual* changes to
+    // invitation membership/seats should invalidate a guest's private link.
+    // Recreating unchanged guest rows would also destroy stable guest IDs
+    // referenced by previous RSVPs, so compare values before replacing them.
+    const guestNamesChanged = dto.guestNames !== undefined && (
+      dto.guestNames.length !== party.guests.length ||
+      dto.guestNames.some((name, index) => name.trim() !== party.guests[index]?.fullName)
+    );
+    const seatsChanged = dto.allowedSeats !== undefined &&
+      dto.allowedSeats !== party.allowedSeats;
+    // Session eligibility is a set; reordering checkboxes is not a change.
+    const sessionsChanged = dto.sessionIds !== undefined && (
+      dto.sessionIds.length !== party.eligibility.length ||
+      dto.sessionIds.some(id => !party.eligibility.some(s => s.sessionId === id))
+    );
+    const audienceChanged = guestNamesChanged || seatsChanged || sessionsChanged;
+    // RSVP corrections are separate from guest-party metadata. Never change
+    // already-confirmed members/seats/sessions via this guest edit endpoint.
     try {
       return await this.db.$transaction(async tx => {
       // This read and the membership replacement use serializable isolation.
       // A concurrent guest RSVP must not race with removal of named invitees.
       if (audienceChanged && await tx.rsvp.count({ where: { partyId } })) {
-        throw new ConflictException('This party has already responded. Guest and seat corrections arrive in Sprint 6');
+        throw new ConflictException(
+          'This party has responded. You can update contact details or the party label, ' +
+          'but changing guest names, seats or sessions is not allowed here. ' +
+          'Use RSVP corrections to update attendance.',
+        );
       }
       const updated = await tx.guestParty.updateMany({
         where: { id: partyId, eventId, event: { ownerId, status: { in: ['DRAFT', 'PUBLISHED'] } } },
@@ -122,13 +140,13 @@ export class GuestsService {
         },
       });
       if (!updated.count) throw new ConflictException('Event changed; reload and try again');
-      if (dto.guestNames !== undefined) {
+      if (guestNamesChanged) {
         await tx.guest.deleteMany({ where: { partyId } });
         await tx.guest.createMany({
           data: names.map(name => ({ partyId, fullName: name.trim() })),
         });
       }
-      if (dto.sessionIds !== undefined) {
+      if (sessionsChanged && dto.sessionIds !== undefined) {
         await tx.sessionEligibility.deleteMany({ where: { partyId } });
         await tx.sessionEligibility.createMany({
           data: dto.sessionIds.map(sessionId => ({ partyId, sessionId })),

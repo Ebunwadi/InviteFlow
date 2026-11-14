@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import nodemailer from 'nodemailer';
 
 /** Only provider acceptance can be inferred from the POST /emails response;
  * delivery to the actual mailbox requires separately verified webhooks.
@@ -10,15 +11,23 @@ export class EmailProviderError extends Error {
   }
 }
 
-export function deliveryMode(): 'preview' | 'resend' {
-  return process.env.EMAIL_DELIVERY_MODE === 'resend' ? 'resend' : 'preview';
+export type EmailDeliveryMode = 'preview' | 'resend' | 'gmail';
+
+export function deliveryMode(): EmailDeliveryMode {
+  const configured = process.env.EMAIL_DELIVERY_MODE;
+  return configured === 'resend' || configured === 'gmail' ? configured : 'preview';
 }
 
 export function publicInvitationUrl(token: string): string {
   const configured = process.env.PUBLIC_WEB_URL ?? 'http://localhost:3000';
   const url = new URL(configured);
   const local = ['localhost', '127.0.0.1'].includes(url.hostname);
-  if (deliveryMode() === 'resend' && (url.protocol !== 'https:' || local)) {
+  // Only Gmail SMTP in development may send actionable localhost links:
+  // the recipient must open these links on the same computer.
+  const localhostGmail = deliveryMode() === 'gmail' &&
+    process.env.NODE_ENV === 'development' && url.protocol === 'http:' && local;
+  if (deliveryMode() !== 'preview' && !localhostGmail &&
+      (url.protocol !== 'https:' || local)) {
     throw new Error('Real email delivery requires a public HTTPS invitation URL');
   }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
@@ -53,13 +62,17 @@ export function invitationEmail(title: string, party: string, link: string) {
 export class EmailProvider {
   /**
    * Preview mode does NOT make a network call; no real email is sent.
-   * Production mode uses Resend's API with a stable idempotency key.
+   * Resend uses stable idempotency keys. Gmail SMTP is test-only: SMTP cannot
+   * guarantee idempotent delivery after disconnect, so ambiguous results require REVIEW.
    */
   async send(args: {
     idempotencyKey: string; to: string; subject: string; text: string; html: string;
   }): Promise<{ outcome: 'PREVIEWED' | 'ACCEPTED'; providerId: string | null }> {
     if (deliveryMode() === 'preview') {
       return { outcome: 'PREVIEWED', providerId: null };
+    }
+    if (deliveryMode() === 'gmail') {
+      return this.sendGmail(args);
     }
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.EMAIL_FROM;
@@ -97,4 +110,56 @@ export class EmailProvider {
     }
     return { outcome: 'ACCEPTED', providerId: data.id };
   }
+
+  /**
+   * Local/staging Gmail SMTP transport. Never use the account's ordinary
+   * Google password; a Google app password or OAuth2 is required.
+   *
+   * SMTP acknowledgement is not evidence of final inbox delivery.
+   * We never retry an uncertain SMTP result automatically.
+   */
+  private async sendGmail(args: {
+    to: string; subject: string; text: string; html: string;
+  }): Promise<{ outcome: 'ACCEPTED'; providerId: string | null }> {
+    if (process.env.NODE_ENV === 'production') {
+      throw new EmailProviderError(400, 'GMAIL_ONLY_ALLOWED_FOR_TESTING');
+    }
+    const user = process.env.GMAIL_SMTP_USER?.trim().toLowerCase();
+    const password = process.env.GMAIL_SMTP_APP_PASSWORD?.replace(/\s+/g, '');
+    // Lock the sender to the authenticated Gmail address. No From spoofing.
+    if (!user || !/^[a-z0-9.+_-]+@gmail\.com$/.test(user) ||
+        !password || password.length < 16) {
+      throw new EmailProviderError(400, 'GMAIL_SMTP_NOT_CONFIGURED');
+    }
+    const smtp = nodemailer.createTransport({
+      host: 'smtp.gmail.com', port: 465, secure: true,
+      auth: { user, pass: password },
+      connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
+      tls: { servername: 'smtp.gmail.com', rejectUnauthorized: true },
+      disableFileAccess: true, disableUrlAccess: true,
+    });
+    try {
+      const response = await smtp.sendMail({
+        from: { name: 'InviteFlow', address: user },
+        to: args.to, subject: args.subject, text: args.text, html: args.html,
+      });
+      if (!response.accepted.includes(args.to)) {
+        throw new EmailProviderError(422, 'SMTP_RECIPIENT_REJECTED');
+      }
+      // Message IDs have a bounded database column; truncate as metadata only.
+      return { outcome: 'ACCEPTED', providerId: response.messageId?.slice(0, 120) ?? null };
+    } catch (error) {
+      if (error instanceof EmailProviderError) throw error;
+      // Authentication rejection is definite. Other SMTP outcomes may have
+      // reached the recipient before the connection failed.
+      if (typeof error === 'object' && error !== null && 'code' in error &&
+          error.code === 'EAUTH') {
+        throw new EmailProviderError(401, 'GMAIL_AUTH_REJECTED');
+      }
+      throw new EmailProviderError(null, 'SMTP_OUTCOME_UNKNOWN');
+    } finally {
+      smtp.close();
+    }
+  }
+
 }

@@ -86,12 +86,47 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
   }
 
   async function saveParty(data: GuestPartyWrite) {
+    // PATCH only modified fields. An already-responded guest can update
+    // their contact email without accidentally replacing confirmed guests.
+    const patch: Partial<GuestPartyWrite> = {};
+    if (editing) {
+      if (data.label.trim() !== editing.label) patch.label = data.label.trim();
+      const oldNames = editing.guests.map(g => g.fullName);
+      if (data.guestNames.length !== oldNames.length ||
+          data.guestNames.some((name, i) => name.trim() !== oldNames[i])) {
+        patch.guestNames = data.guestNames;
+      }
+      if (data.allowedSeats !== editing.allowedSeats) patch.allowedSeats = data.allowedSeats;
+      const oldPhone = editing.contactPhone ?? null;
+      if ((data.contactPhone?.trim() || null) !== oldPhone) patch.contactPhone = data.contactPhone;
+      const oldEmail = editing.contactEmail ?? null;
+      if ((data.contactEmail?.trim().toLowerCase() || null) !== oldEmail) {
+        patch.contactEmail = data.contactEmail;
+      }
+      const oldSessions = new Set(editing.eligibility.map(s => s.sessionId));
+      if (data.sessionIds.length !== oldSessions.size ||
+          data.sessionIds.some(id => !oldSessions.has(id))) patch.sessionIds = data.sessionIds;
+      if (!Object.keys(patch).length) {
+        setEditing(null); setFormOpen(false);
+        setNotice('No changes to save.');
+        return;
+      }
+    }
+
     await perform(async () => {
       const route = editing
         ? `/events/${eventId}/guest-parties/${editing.id}`
         : `/events/${eventId}/guest-parties`;
-      await api(route, { method: editing ? 'PATCH' : 'POST', body: JSON.stringify(data) });
-      if (editing) setLinkTokens(old => { const next = { ...old }; delete next[editing.id]; return next; });
+      const saved = await api<GuestParty>(route, {
+        method: editing ? 'PATCH' : 'POST',
+        body: JSON.stringify(editing ? patch : data),
+      });
+      // Contact-only edits preserve invitation validity and any copied link.
+      // Audience-changing edits revoke the link and must clear its cached token.
+      if (editing && saved.invitation?.revokedAt) {
+        const oldPartyId = editing.id;
+        setLinkTokens(old => { const next = { ...old }; delete next[oldPartyId]; return next; });
+      }
       setEditing(null); setFormOpen(false);
     }, editing ? 'Guest party updated.' : 'Guest party created.');
   }
