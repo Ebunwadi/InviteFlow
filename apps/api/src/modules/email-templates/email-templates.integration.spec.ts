@@ -61,6 +61,10 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
     const event = await events.create(owner.id, {
       title: 'April Wedding', type: 'WEDDING', timezone: 'Europe/London',
     });
+    await events.createSession(owner.id, event.id, {
+      title: 'Private meal', startsAt: '2027-04-09T11:00:00Z',
+      venueName: 'Not For This Guest',
+    });
     const session = await events.createSession(owner.id, event.id, {
       title: 'Ceremony', startsAt: '2027-04-10T11:00:00Z',
       venueName: 'Garden Hall',
@@ -125,6 +129,9 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
     expect(sent.html).toContain('A &amp; B &lt;Family&gt;');
     expect(sent.text).toContain(invite.token);
     expect(sent.text).toContain('Garden Hall');
+    expect(sent.text).toContain('10 April 2027');
+    expect(sent.text).not.toContain('Not For This Guest');
+    expect(sent.text).not.toContain('9 April 2027');
     expect((await db.emailDelivery.findUniqueOrThrow({ where: { id: queued.id } })).status)
       .toBe('PREVIEWED');
     expect((await service.list(owner.id, event.id)).find(t => t.purpose === 'INVITATION')?.version)

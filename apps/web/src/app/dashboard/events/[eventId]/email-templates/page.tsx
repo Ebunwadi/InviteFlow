@@ -114,8 +114,11 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
       );
       setTemplates(list => list.map(item => item.purpose === saved.purpose ? saved : item));
       setDraft(saved); setDirty(false);
-      setPreview(await previewRequest(saved));
       setNotice('Template v' + saved.version + ' saved. New invitation emails will use it.');
+      // Preview failure after a successful save must NOT appear as a failed
+      // save, which could encourage accidental duplicate versions.
+      try { setPreview(await previewRequest(saved)); }
+      catch { setPreview(null); setNotice('Template saved, but preview could not load.'); }
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Could not save template');
     } finally { setBusy(false); }

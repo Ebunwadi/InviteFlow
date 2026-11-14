@@ -76,7 +76,8 @@ export class EmailWorkerService implements OnModuleInit, OnModuleDestroy {
                 select: { startsAt: true, venueName: true, venueAddress: true },
               },
             } },
-            invitation: true,
+            invitation: { include: { publication: { select: { snapshot: true } } } },
+            eligibility: { select: { sessionId: true } },
           },
         },
       },
@@ -110,20 +111,31 @@ export class EmailWorkerService implements OnModuleInit, OnModuleDestroy {
       } else {
         const snapshot = templateFromSnapshot(delivery.templateSnapshot);
         if (snapshot.purpose !== 'INVITATION') throw new Error('INVALID_TEMPLATE_PURPOSE');
+        // Resolve dynamic event copy from the PUBLICATION pinned to this
+        // guest's private link, not a newer organiser edit. Only include
+        // sessions this party is actually invited to attend.
+        type Published = {
+          event?: { title?: string; timezone?: string };
+          sessions?: Array<{
+            id: string; startsAt: string;
+            venueName: string | null; venueAddress: string | null;
+          }>;
+        };
+        const published = invitation.publication.snapshot as unknown as Published;
         const event = delivery.party.event;
-        const firstSession = event.sessions[0];
-        // The dynamic data comes from the current event and recipient; the
-        // organiser-authored email design is frozen at queue time.
+        const eventName = published.event?.title || event.title;
+        const eventTimeZone = published.event?.timezone || event.timezone;
+        const allowedSessions = new Set(delivery.party.eligibility.map(s => s.sessionId));
+        const firstSession = published.sessions?.find(s => allowedSessions.has(s.id));
         let eventDate = 'See your invitation';
         if (firstSession) {
           try {
             eventDate = new Intl.DateTimeFormat('en-GB', {
-              timeZone: event.timezone, weekday: 'long',
+              timeZone: eventTimeZone, weekday: 'long',
               day: 'numeric', month: 'long', year: 'numeric',
-            }).format(firstSession.startsAt);
+            }).format(new Date(firstSession.startsAt));
           } catch {
-            // A corrupt timezone must not leak secrets into provider logs.
-            throw new Error('INVALID_EVENT_TIMEZONE');
+            throw new Error('INVALID_PUBLISHED_EVENT_DATE');
           }
         }
         const venue = firstSession
@@ -131,7 +143,7 @@ export class EmailWorkerService implements OnModuleInit, OnModuleDestroy {
           : '';
         message = renderEventEmail(snapshot, {
           guest_name: delivery.party.label,
-          event_name: event.title, event_date: eventDate,
+          event_name: eventName, event_date: eventDate,
           venue_name: venue || 'See your invitation',
           invitation_link: url,
         });

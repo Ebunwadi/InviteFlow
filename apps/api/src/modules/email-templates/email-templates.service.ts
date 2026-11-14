@@ -109,7 +109,19 @@ export class EmailTemplatesService {
   ) {
     const event = await this.events.one(ownerId, eventId);
     const content = this.editable(dto);
-    const message = renderEventEmail(content, exampleTemplateContext(event.title));
+    const context = exampleTemplateContext(event.title);
+    // Use the real event's current first session in the preview, while the
+    // guest identity and invitation credential remain fictional.
+    const session = event.sessions[0];
+    if (session) {
+      context.event_date = new Intl.DateTimeFormat('en-GB', {
+        timeZone: event.timezone, weekday: 'long',
+        day: 'numeric', month: 'long', year: 'numeric',
+      }).format(session.startsAt);
+      context.venue_name = [session.venueName, session.venueAddress]
+        .filter(Boolean).join(' · ') || 'See the invitation for the venue';
+    }
+    const message = renderEventEmail(content, context);
     return {
       purpose,
       subject: message.subject,
