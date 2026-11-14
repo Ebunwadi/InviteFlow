@@ -81,10 +81,13 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   }
 
   async function selectPurpose(next: EmailTemplatePurpose) {
-    if (next === purpose) return;
-    if (dirty && !window.confirm('Discard your unsaved template changes?')) return;
     const selected = activeForPurpose(templates, next);
     if (!selected) return;
+    // An alternative saved Invitation design has the same purpose as the
+    // built-in Invitation card; selecting the card must switch back to the
+    // active design, not return early merely because the purpose matches.
+    if (selected.id === draft?.id && selected.purpose === draft?.purpose) return;
+    if (dirty && !window.confirm('Discard your unsaved template changes?')) return;
     setPurpose(next); setDraft(selected); setDirty(false); setCreateOpen(false);
     setPreview(null); setError(''); setNotice('');
     setBusy(true);
