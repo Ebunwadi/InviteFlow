@@ -30,7 +30,7 @@ export default function ForgotPasswordPage() {
       <div className="text-center mb-9"><Link href="/" className="brand">InviteFlow<span className="text-[#c18f80]">.</span></Link></div>
       <div className="panel p-7 sm:p-9">
         <h1 className="font-serif text-4xl">Forgot your password?</h1>
-        <p className="text-[#738075] mt-3 mb-7">Enter your organiser email. If an account exists, we'll send a secure recovery link.</p>
+        <p className="text-[#738075] mt-3 mb-7">Enter your organiser email. If an account exists, we&apos;ll send a secure recovery link.</p>
         <form onSubmit={onSubmit} className="space-y-5">
           <div><label className="label" htmlFor="email">Email address</label>
             <input className="input" id="email" type="email" autoComplete="email" required maxLength={320}

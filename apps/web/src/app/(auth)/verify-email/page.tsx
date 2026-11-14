@@ -13,9 +13,10 @@ export default function VerifyEmailPage() {
 
   useEffect(() => {
     const credential = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
-    setToken(credential);
     window.history.replaceState(null, '', '/verify-email');
-    setLoaded(true);
+    let active = true;
+    queueMicrotask(() => { if (active) { setToken(credential); setLoaded(true); } });
+    return () => { active = false; };
   }, []);
 
   async function verify() {

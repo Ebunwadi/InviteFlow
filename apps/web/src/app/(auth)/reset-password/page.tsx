@@ -16,9 +16,11 @@ export default function ResetPasswordPage() {
   useEffect(() => {
     // Fragments are not included in HTTP requests. Remove after reading.
     const credential = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
-    setToken(credential);
     window.history.replaceState(null, '', '/reset-password');
-    setLoaded(true);
+    // Defer React updates until the external browser fragment has been read.
+    let active = true;
+    queueMicrotask(() => { if (active) { setToken(credential); setLoaded(true); } });
+    return () => { active = false; };
   }, []);
 
   const onSubmit: SubmitEventHandler<HTMLFormElement> = async event => {
