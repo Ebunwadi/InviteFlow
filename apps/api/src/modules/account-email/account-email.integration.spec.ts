@@ -77,6 +77,8 @@ describe('Account recovery and verification (PostgreSQL)', () => {
       where: { userId: result.user.id, purpose: 'RESET_PASSWORD' },
     })).toBe(1); // Cooldown prevents floods.
 
+    // Drain this account's reset email so the next test cannot claim it.
+    expect(await worker.processNext()).toBe(true);
     const record = await db.accountActionToken.findFirstOrThrow({
       where: { userId: result.user.id, purpose: 'RESET_PASSWORD' },
     });
