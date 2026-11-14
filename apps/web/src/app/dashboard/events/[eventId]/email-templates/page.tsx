@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Eye, Mail, Save, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Eye, Mail, Save, RotateCcw, Plus, Trash2, Check } from 'lucide-react';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { api } from '@/lib/api';
 import type { EventDetail } from '@/lib/events';
@@ -14,6 +14,13 @@ import type {
   EmailPreview, EmailTemplateData, EmailTemplatePurpose,
   EmailTemplateRecord, EmailTemplateWrite,
 } from '@/lib/email-templates';
+
+function activeForPurpose(
+  items: EmailTemplateRecord[], purpose: EmailTemplatePurpose,
+): EmailTemplateRecord | undefined {
+  return items.find(item => item.purpose === purpose && item.isActive) ??
+    items.find(item => item.purpose === purpose);
+}
 
 function TemplateWorkspace({ eventId }: { eventId: string }) {
   const [event, setEvent] = useState<EventDetail | null>(null);
@@ -26,6 +33,8 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
 
   const previewRequest = useCallback(async (
     selected: EmailTemplateRecord,
@@ -52,7 +61,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
     ]).then(async ([nextEvent, nextTemplates]) => {
       if (!active) return;
       setEvent(nextEvent); setTemplates(nextTemplates);
-      const first = nextTemplates.find(template => template.purpose === 'INVITATION');
+      const first = activeForPurpose(nextTemplates, 'INVITATION');
       if (first) {
         setDraft(first);
         const result = await previewRequest(first);
@@ -74,14 +83,101 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   async function selectPurpose(next: EmailTemplatePurpose) {
     if (next === purpose) return;
     if (dirty && !window.confirm('Discard your unsaved template changes?')) return;
-    const selected = templates.find(t => t.purpose === next);
+    const selected = activeForPurpose(templates, next);
     if (!selected) return;
-    setPurpose(next); setDraft(selected); setDirty(false);
+    setPurpose(next); setDraft(selected); setDirty(false); setCreateOpen(false);
     setPreview(null); setError(''); setNotice('');
     setBusy(true);
     try { setPreview(await previewRequest(selected)); }
     catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Could not preview template');
+    } finally { setBusy(false); }
+  }
+
+  async function selectTemplate(next: EmailTemplateRecord) {
+    if (next.id === draft?.id && next.purpose === draft.purpose) return;
+    if (dirty && !window.confirm('Discard your unsaved changes?')) return;
+    setDraft(next); setDirty(false); setPreview(null); setError(''); setNotice('');
+    setBusy(true);
+    try { setPreview(await previewRequest(next)); }
+    catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'Could not preview the selected template');
+    } finally { setBusy(false); }
+  }
+
+  async function createTemplate() {
+    if (!draft) return;
+    const name = newName.trim();
+    if (name.length < 2 || name.length > 120) {
+      setError('Template name must be between 2 and 120 characters.');
+      return;
+    }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      // Create a new copy of the design currently shown in the editor.
+      const created = await api<EmailTemplateRecord>(
+        '/events/' + eventId + '/email-templates/saved', {
+          method: 'POST', body: JSON.stringify({
+            ...templateWrite(draft), expectedVersion: 0,
+            purpose: draft.purpose, name,
+          }),
+        },
+      );
+      const updated = await api<EmailTemplateRecord[]>(
+        '/events/' + eventId + '/email-templates',
+      );
+      setTemplates(updated); setDraft(created); setPurpose(created.purpose);
+      setDirty(false); setCreateOpen(false); setNewName('');
+      setNotice('Created "' + created.name + '". Select "Use for sending" to activate it.');
+      try { setPreview(await previewRequest(created)); }
+      catch { setPreview(null); }
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'Unable to create template');
+    } finally { setBusy(false); }
+  }
+
+  async function activateTemplate() {
+    if (!draft?.id || draft.isActive) return;
+    if (dirty && !window.confirm('Discard unsaved edits before activating this design?')) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api('/events/' + eventId + '/email-templates/saved/' + draft.id + '/activate',
+        { method: 'POST' });
+      const updated = await api<EmailTemplateRecord[]>(
+        '/events/' + eventId + '/email-templates',
+      );
+      setTemplates(updated);
+      setDraft(updated.find(item => item.id === draft.id) ?? activeForPurpose(updated, purpose) ?? null);
+      setDirty(false); setPreview(null);
+      setNotice('Active template changed. New queued emails use this design.');
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'Unable to activate template');
+    } finally { setBusy(false); }
+  }
+
+  async function deleteTemplate() {
+    if (!draft?.id) return;
+    const deleted = draft;
+    if (!window.confirm('Permanently delete "' + deleted.name + '"? ' +
+      (deleted.isActive ? 'Another saved design or the built-in default will become active. ' : '') +
+      'Already queued emails keep their saved design.')) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api('/events/' + eventId + '/email-templates/saved/' + deleted.id,
+        { method: 'DELETE' });
+      const updated = await api<EmailTemplateRecord[]>(
+        '/events/' + eventId + '/email-templates',
+      );
+      const next = activeForPurpose(updated, deleted.purpose);
+      setTemplates(updated); setDraft(next ?? null); setDirty(false); setPreview(null);
+      setCreateOpen(false);
+      setNotice('Deleted "' + deleted.name + '". Existing queued emails are unchanged.');
+      if (next) {
+        try { setPreview(await previewRequest(next)); }
+        catch { setPreview(null); }
+      }
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'Unable to delete template');
     } finally { setBusy(false); }
   }
 
@@ -96,23 +192,35 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
     } finally { setBusy(false); }
   }
 
+  function templateWrite(selected: EmailTemplateRecord): EmailTemplateWrite {
+    return {
+      expectedVersion: selected.version,
+      subject: selected.subject, preheader: selected.preheader,
+      headline: selected.headline, message: selected.message,
+      buttonText: selected.buttonText, footerText: selected.footerText,
+      layout: selected.layout, accentColor: selected.accentColor,
+      backgroundColor: selected.backgroundColor,
+    };
+  }
+
   async function save() {
     if (!draft) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const payload: EmailTemplateWrite = {
-        expectedVersion: draft.version,
-        subject: draft.subject, preheader: draft.preheader,
-        headline: draft.headline, message: draft.message,
-        buttonText: draft.buttonText, footerText: draft.footerText,
-        layout: draft.layout, accentColor: draft.accentColor,
-        backgroundColor: draft.backgroundColor,
-      };
-      const saved = await api<EmailTemplateRecord>(
-        '/events/' + eventId + '/email-templates/' + draft.purpose,
-        { method: 'PUT', body: JSON.stringify(payload) },
-      );
-      setTemplates(list => list.map(item => item.purpose === saved.purpose ? saved : item));
+      const payload = templateWrite(draft);
+      // A virtual built-in creates the first saved design; subsequent saves
+      // update the selected named design without mutating other variants.
+      const endpoint = draft.id
+        ? '/events/' + eventId + '/email-templates/saved/' + draft.id
+        : '/events/' + eventId + '/email-templates/' + draft.purpose;
+      const saved = await api<EmailTemplateRecord>(endpoint, {
+        method: 'PUT',
+        body: JSON.stringify(draft.id ? { ...payload, name: draft.name } : payload),
+      });
+      setTemplates(list => [
+        ...list.filter(item => item.id !== draft.id || item.purpose !== draft.purpose),
+        saved,
+      ]);
       setDraft(saved); setDirty(false);
       setNotice('Template v' + saved.version + ' saved. New invitation emails will use it.');
       // Preview failure after a successful save must NOT appear as a failed
@@ -125,7 +233,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   }
 
   function discardChanges() {
-    const saved = templates.find(t => t.purpose === purpose);
+    const saved = templates.find(t => t.id === draft?.id && t.purpose === purpose);
     if (!saved) return;
     setDraft(saved); setDirty(false); setError('');
     setPreview(null); setNotice('Changes discarded. Preview to see the saved version.');
@@ -139,6 +247,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   const archived = event.status === 'ARCHIVED';
   const selected = TEMPLATE_PURPOSES.find(item => item.key === purpose);
   const mayEdit = !archived && !busy;
+  const savedTemplates = templates.filter(item => item.purpose === purpose);
 
   return <div className="shell py-10 pb-24">
     <Link href={'/dashboard/events/' + eventId}
@@ -178,6 +287,50 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
       })}
     </nav>
 
+    <section className="panel mt-6 p-5 space-y-4" aria-label="Saved email designs">
+      <div className="flex flex-wrap gap-4 items-center justify-between">
+        <div>
+          <h2 className="font-serif text-2xl">Saved designs</h2>
+          <p className="text-sm text-[#728276] mt-1">
+            Keep several designs. Only the active one is used for newly queued emails.
+          </p>
+        </div>
+        <button type="button" className="btn-secondary" disabled={!mayEdit}
+          onClick={() => { setCreateOpen(open => !open); setNewName(''); }}>
+          <Plus size={16}/> New template
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {savedTemplates.map(template =>
+          <button type="button" key={template.id ?? 'built-in'}
+            disabled={busy} aria-pressed={draft.id === template.id}
+            onClick={() => void selectTemplate(template)}
+            className={'rounded-xl border px-4 py-3 text-left text-sm ' +
+              (draft.id === template.id
+                ? 'border-[#315c4a] bg-[#f0f5ec]' : 'border-[#d6dfd4]')}>
+            <span className="font-semibold">{template.name}</span>
+            {template.isActive && <span className="ml-2 text-[#31674f]">· Active</span>}
+            <span className="block text-xs mt-1 text-[#718276]">
+              {template.isCustom ? 'Version ' + template.version : 'Built-in default'}
+            </span>
+          </button>)}
+      </div>
+      {createOpen && <div className="border-t pt-4 flex flex-wrap items-end gap-3">
+        <div className="flex-1 min-w-48">
+          <label htmlFor="new-template-name" className="label">New template name</label>
+          <input id="new-template-name" className="input" minLength={2} maxLength={120}
+            placeholder="e.g. Floral wedding invitation"
+            value={newName} onChange={e => setNewName(e.target.value)}/>
+        </div>
+        <button className="btn-primary" type="button" disabled={busy || archived}
+          onClick={() => void createTemplate()}>
+          <Plus size={16}/> Create from current design
+        </button>
+        <button type="button" className="btn-secondary" disabled={busy}
+          onClick={() => setCreateOpen(false)}>Cancel</button>
+      </div>}
+    </section>
+
     <div className="grid lg:grid-cols-[.95fr_1.05fr] gap-7 mt-8 items-start">
       <section className="panel p-6 sm:p-8 space-y-5" aria-label="Email template editor">
         <div>
@@ -188,6 +341,30 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
           {!selected?.activeNow && <p className="text-sm mt-3 text-amber-800">
             This template is ready to customise. Automated delivery is planned for a later sprint.
           </p>}
+        </div>
+
+        {draft.isCustom && <div>
+          <label htmlFor="template-display-name" className="label">Template name</label>
+          <input id="template-display-name" className="input" maxLength={120}
+            disabled={!mayEdit} value={draft.name}
+            onChange={e => {
+              setDraft(current => current ? { ...current, name: e.target.value } : current);
+              setDirty(true); setPreview(null); setError('');
+            }}/>
+        </div>}
+        <div className="flex flex-wrap gap-3 items-center">
+          {draft.isActive
+            ? <span className="text-sm font-semibold text-[#31674f] flex gap-2 items-center">
+                <Check size={16}/> Active for new emails
+              </span>
+            : <button type="button" className="btn-secondary" disabled={!mayEdit}
+                onClick={() => void activateTemplate()}>
+                <Check size={16}/> Use for sending
+              </button>}
+          {draft.id && <button type="button" disabled={!mayEdit}
+            className="btn-secondary text-red-700" onClick={() => void deleteTemplate()}>
+            <Trash2 size={16}/> Delete template
+          </button>}
         </div>
 
         <div><label htmlFor="email-subject" className="label">Subject line</label>

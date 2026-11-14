@@ -13,7 +13,10 @@ export type EmailTemplateData = {
   backgroundColor: string;
 };
 export type EmailTemplateRecord = EmailTemplateData & {
+  id: string | null;
   purpose: EmailTemplatePurpose;
+  name: string;
+  isActive: boolean;
   version: number;
   isCustom: boolean;
 };
