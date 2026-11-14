@@ -4,6 +4,32 @@
 
 Sprint 9 is merged; Sprint 10 is a **draft feature branch**. Organisers can edit, preview and save per-event email templates for Invitation, Reminder and Event update. Only the Invitation category is connected to real email delivery in Sprint 10. Reminders and update messages **are not sent yet**; sending schedules, subscription consent, unsubscribing and delivery workflows follow in later sprints. Account verification and recovery templates remain system-controlled.
 
+## Additional Sprint 10 improvements
+
+- **Email delivery statuses update automatically**, without pressing Refresh.
+  After Send, the new QUEUED job appears immediately. While the API worker
+  processes it, the page polls the authenticated status endpoint every
+  2 seconds; when idle, it polls every 15 seconds. Hidden tabs pause
+  refreshing and catch up when visible. Provider ACCEPTED still does **not**
+  guarantee recipient inbox delivery.
+- **Template library:** each event/purpose can contain multiple **named**
+  designs. In Email Template Studio, choose a purpose, use **New template**
+  to create a copy of the displayed design, select it to edit/rename,
+  and choose **Use for sending** to make it active for new emails.
+  Click **Delete template** to remove a saved design. You cannot delete
+  the built-in virtual default. Deleting the active saved template
+  promotes a remaining saved design; deleting the last saved design
+  restores the built-in default.
+- Existing queued jobs retain a frozen template snapshot even if its saved
+  design is edited, deactivated or deleted. Only one template per event
+  and purpose is active for new queued messages.
+- Existing Sprint 10 database installs use a second forward-only migration
+  `20261114000300_multi_email_templates` to preserve and name their
+  previously saved templates as active designs.
+- Ownership checks, immutable queued snapshots, name uniqueness per
+  purpose, version checks, and an active-template uniqueness constraint
+  are enforced by the API/database.
+
 ## Walkthrough
 
 1. Open your event dashboard → **Email templates**.
