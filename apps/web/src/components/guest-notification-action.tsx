@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 
@@ -8,6 +8,7 @@ export function GuestNotificationAction({ purpose }: {
   purpose: 'confirm' | 'unsubscribe';
 }) {
   const [token, setToken] = useState<string | null>(null);
+  const capturedToken = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -16,12 +17,14 @@ export function GuestNotificationAction({ purpose }: {
     // Action URLs keep bearer credentials in fragments, not GET routes or
     // access logs. Only a deliberate click sends the token in a POST body.
     const credential = new URLSearchParams(window.location.hash.slice(1)).get('token');
-    // In React Strict Mode development the effect runs twice; after clearing
-    // the URL fragment, do not wipe the token already captured on first run.
     if (credential) {
-      setToken(credential);
+      capturedToken.current = credential;
       window.history.replaceState(null, '', window.location.pathname);
     }
+    // Deferring the state update avoids synchronous effect cascades, and
+    // the ref survives React Strict Mode's double effect setup/cleanup.
+    const frame = window.setTimeout(() => setToken(capturedToken.current), 0);
+    return () => window.clearTimeout(frame);
   }, []);
 
   async function apply() {
