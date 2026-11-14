@@ -77,6 +77,7 @@ model Event {
   publications DesignPublication[]
   revisions    EventRevision[]
   guestParties  GuestParty[]
+  emailTemplates EventEmailTemplate[]
 
   @@index([ownerId, updatedAt])
   @@map("events")
@@ -325,6 +326,8 @@ model EmailDelivery {
   requestedById  String              @map("requested_by_id")
   invitationHash String              @map("invitation_hash") @db.Char(64)
   recipient      String              @db.VarChar(320)
+  // Frozen per-delivery content; editing a template cannot mutate pending mail.
+  templateSnapshot Json?              @map("template_snapshot")
   status         EmailDeliveryStatus @default(QUEUED)
   attempts       Int                 @default(0)
   nextAttemptAt  DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
@@ -385,4 +388,41 @@ model AccountEmailJob {
 
   @@index([status, nextAttemptAt])
   @@map("account_email_jobs")
+}
+
+enum EmailTemplatePurpose {
+  INVITATION
+  REMINDER
+  EVENT_UPDATE
+}
+
+enum EmailTemplateLayout {
+  CLASSIC
+  MINIMAL
+  ELEGANT
+}
+
+/// Event-scoped, versioned email copy and safe visual styling. Editable content
+/// is structured plain text, never arbitrary HTML, scripts, or custom CSS.
+model EventEmailTemplate {
+  id              String               @id @default(uuid())
+  eventId         String               @map("event_id")
+  purpose         EmailTemplatePurpose
+  version         Int                  @default(1)
+  subject         String               @db.VarChar(200)
+  preheader       String               @db.VarChar(200)
+  headline        String               @db.VarChar(160)
+  message         String               @db.VarChar(2500)
+  buttonText      String               @map("button_text") @db.VarChar(80)
+  footerText      String               @map("footer_text") @db.VarChar(500)
+  layout          EmailTemplateLayout  @default(CLASSIC)
+  accentColor     String               @map("accent_color") @db.Char(7)
+  backgroundColor String               @map("background_color") @db.Char(7)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  event           Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, purpose])
+  @@index([eventId, updatedAt])
+  @@map("event_email_templates")
 }
