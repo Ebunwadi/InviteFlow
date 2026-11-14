@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "guest_notification_email_jobs_preference_id_preference_version_" RENAME TO "guest_notification_email_jobs_preference_id_preference_vers_key";
