@@ -71,9 +71,12 @@ requires provider credentials and a public HTTPS origin. Sprint 9 supports
 are accessed on the same laptop. See `docs/SPRINT-09-WALKTHROUGH.md`.
 Gmail mode is disabled in production.
 
-Sprint 10 supports multiple named designs per event/purpose. Create, rename,
-activate, or delete saved email templates; only the active design is used by
-new invitation emails. The delivery page automatically refreshes email
+Sprint 10 shows three built-in email types (Invitation, Reminder, Event Update)
+and permits creating **independent custom email templates** as extra top-level
+cards beside them, not nested beneath a preset. Organisers can rename, edit,
+preview and delete their custom templates. Ad-hoc custom email sending is not
+yet enabled. Existing workflow-linked alternative designs can still be activated;
+new invitation emails use the active Invitation design. The delivery page automatically refreshes email
 status every two seconds while pending.
 
 Sprint 10: click **Email templates** in an event to edit and preview invitation,

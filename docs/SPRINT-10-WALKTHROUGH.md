@@ -12,20 +12,26 @@ Sprint 9 is merged; Sprint 10 is a **draft feature branch**. Organisers can edit
   2 seconds; when idle, it polls every 15 seconds. Hidden tabs pause
   refreshing and catch up when visible. Provider ACCEPTED still does **not**
   guarantee recipient inbox delivery.
-- **Template library:** each event/purpose can contain multiple **named**
-  designs. In Email Template Studio, choose a purpose, use **New template**
-  to create a copy of the displayed design, select it to edit/rename,
-  and choose **Use for sending** to make it active for new emails.
-  Click **Delete template** to remove a saved design. You cannot delete
-  the built-in virtual default. Deleting the active saved template
-  promotes a remaining saved design; deleting the last saved design
-  restores the built-in default.
+- **Independent custom template cards:** InviteFlow always shows three
+  built-in workflow cards: **Invitation**, **Reminder**, **Event Update**.
+  **New template** is a peer of those cards. Click it, enter a name such as
+  **Thank You Email**, then click Create. The new CUSTOM template appears as
+  a **fourth top-level card**, not a design nested under Invitation or any
+  other built-in type. You may add further cards, edit/rename them, preview,
+  and delete them. Custom cards currently support design and preview only;
+  ad-hoc sending of custom emails is a future workflow.
+- Previously saved alternative invitation/reminder/update designs also appear
+  as their own top-level cards for backward compatibility. Their active
+  design remains the built-in workflow card; **Use for sending** is available
+  only on these *workflow-linked* alternatives. It is not shown for
+  independent CUSTOM templates.
 - Existing queued jobs retain a frozen template snapshot even if its saved
   design is edited, deactivated or deleted. Only one template per event
   and purpose is active for new queued messages.
-- Existing Sprint 10 database installs use a second forward-only migration
-  `20261114000300_multi_email_templates` to preserve and name their
-  previously saved templates as active designs.
+- Existing Sprint 10 installations use forward-only migrations
+  `20261114000300_multi_email_templates` (preserves existing named designs)
+  and `20261114000400_standalone_custom_email_templates`
+  (adds CUSTOM without modifying any existing templates or queued jobs).
 - Ownership checks, immutable queued snapshots, name uniqueness per
   purpose, version checks, and an active-template uniqueness constraint
   are enforced by the API/database.
@@ -63,11 +69,14 @@ Unknown and malformed variables fail validation. Private links may not appear in
 
 All routes are owner-scoped and require the organiser's authenticated session:
 
-- GET `/api/v1/events/:eventId/email-templates` — three templates; defaults appear as virtual v0 until first save.
+- GET `/api/v1/events/:eventId/email-templates` — three fixed workflow templates plus any independently created CUSTOM templates and saved alternatives; defaults appear as virtual v0 until first save.
+- POST `/api/v1/events/:eventId/email-templates/saved` — create new named template with purpose CUSTOM.
+- PUT/DELETE `/api/v1/events/:eventId/email-templates/saved/:templateId` — edit/delete that saved template (version checked for edits).
+- POST `/api/v1/events/:eventId/email-templates/saved/:templateId/activate` — choose an alternative for a built-in workflow; CUSTOM templates cannot activate automatic sending.
 - PUT `/api/v1/events/:eventId/email-templates/:purpose` — save structured content with `expectedVersion`, returns new version; conflicts return HTTP 409.
 - POST `/api/v1/events/:eventId/email-templates/:purpose/preview` — sample HTML/text; never sends.
 
-Purpose values are INVITATION, REMINDER and EVENT_UPDATE. All field lengths and layout/colour values are server-validated.
+Purpose values are INVITATION, REMINDER, EVENT_UPDATE and CUSTOM. CUSTOM is an independent template type, not an automated sending purpose. All field lengths and layout/colour values are server-validated.
 
 ## Local QA
 
@@ -80,7 +89,9 @@ Purpose values are INVITATION, REMINDER and EVENT_UPDATE. All field lengths and 
 
 ## Deliberate constraints
 
-- One saved template per event and purpose, not an unrestricted HTML campaign builder.
+- Multiple saved designs are supported per event, with up to 30 saved templates.
+- CUSTOM templates do not send emails yet; new send APIs will need a separate consent/recipient and abuse-control review.
+- Built-in workflows continue to use only their active, workflow-linked designs.
 - A real invitation URL is not stored in template snapshots; token is generated when delivered.
 - Provider ACCEPTED is not proof of recipient inbox delivery; uncertain sends remain REVIEW.
 - No scheduling/marketing/subscription capability is created by editing a template.

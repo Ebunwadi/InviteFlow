@@ -44,3 +44,22 @@ the browser tab is hidden. This may later be upgraded to SSE if needed.
 - Version checks prevent lost updates from two browser tabs, and archived events are read-only.
 - A corrupted snapshot is rejected before the delivery worker contacts the provider.
 - Provider webhooks, rate-limiting at scale, domain reputation, client accessibility checks, privacy review and manual live inbox QA remain launch blockers.
+
+## Standalone templates clarification (Sprint 10 QA)
+
+Users can create **new top-level email templates**, not just alternate designs
+inside the three built-in email workflows. Therefore the `CUSTOM` purpose is
+persisted as a fourth enum value, but **is not a fourth built-in tab**:
+each CUSTOM row is rendered as an independent, named card beside Invitation,
+Reminder, and Event Update. The three built-in workflow cards remain fixed and
+cannot be removed. Additional custom cards may be created, renamed, edited,
+previewed, or deleted without altering those defaults.
+
+CUSTOM templates are **not automatically sent** by any existing delivery job:
+new manually triggered custom-message sends will require recipient/consent
+rules and explicit workflow integration. Built-in invitation sending stays
+restricted to the chosen INVITATION-purpose template; queued snapshots retain
+their original design. Older workflow-linked alternative templates remain
+visible as extra top-level cards and can still be activated for their matching
+workflow. The partial active-template uniqueness index continues to guard
+the automated purposes. CUSTOM rows are always inactive.
