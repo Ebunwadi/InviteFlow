@@ -11,3 +11,22 @@ Confirmation and unsubscribe tokens use distinct purposes under a domain-separat
 CONFIRM and WELCOME messages are separate durable database jobs. Worker checks invitation/event status, RSVP attendance, preference version, status and recipient before sending; stale jobs cancel. Ambiguous provider results require manual review. Future reminder/update workflows must perform the same check at *send* time.
 
 A single contact preference per guest party is an intentional limitation. Per-attendee subscriptions, unsolicited campaign prevention, provider suppression webhooks and full GDPR consent/retention policies require additional development and review. Sprint 11 does not deliver scheduled reminders or updates, only consent verification and acknowledgement.
+
+## Configurable operational emails and one-click guest confirmation
+
+The template system now covers all current flows: per-event invitation,
+reminder, update, guest email confirmation, and guest welcome; plus per-account
+organiser email verification and password recovery. Each uses versioned,
+structured copy and frozen queue snapshots. The CTA URL, mandatory security
+disclosures and guest unsubscribe remain system-owned, so editable content
+does not compromise required actions.
+
+For confirmation and verification, the first click in the email opens a
+client-rendered page that immediately submits the bearer credential in a
+POST body. A server-side GET cannot mutate consent, and fragments are not
+sent to the HTTP server or common logs. This does not wholly prevent
+JS-enabled link scanners from consuming links; the UX-security trade-off
+should be reviewed before public deployment.
+
+Unsubscribe remains a deliberate page action rather than automatically
+submitting when the link opens, to avoid accidental removal by link scanners.
