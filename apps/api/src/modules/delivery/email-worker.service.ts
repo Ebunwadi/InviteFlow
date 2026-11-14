@@ -4,6 +4,9 @@ import { hashInvitationToken, invitationToken } from '../guests/invitation-token
 import {
   EmailProvider, EmailProviderError, invitationEmail, publicInvitationUrl,
 } from './email-provider';
+import {
+  renderEventEmail, templateFromSnapshot,
+} from '../email-templates/email-template-renderer';
 
 const LEASE_MS = 90_000;
 const MAX_ATTEMPTS = 3;
@@ -66,7 +69,13 @@ export class EmailWorkerService implements OnModuleInit, OnModuleDestroy {
       include: {
         party: {
           include: {
-            event: { select: { status: true, title: true } },
+            event: { select: {
+              status: true, title: true, timezone: true,
+              sessions: {
+                orderBy: { startsAt: 'asc' }, take: 1,
+                select: { startsAt: true, venueName: true, venueAddress: true },
+              },
+            } },
             invitation: true,
           },
         },
@@ -95,7 +104,38 @@ export class EmailWorkerService implements OnModuleInit, OnModuleDestroy {
         throw new Error('INVITATION_SECRET_CHANGED');
       }
       const url = publicInvitationUrl(token);
-      message = invitationEmail(delivery.party.event.title, delivery.party.label, url);
+      if (delivery.templateSnapshot === null) {
+        // Backwards-compatible default for jobs queued before Sprint 10.
+        message = invitationEmail(delivery.party.event.title, delivery.party.label, url);
+      } else {
+        const snapshot = templateFromSnapshot(delivery.templateSnapshot);
+        if (snapshot.purpose !== 'INVITATION') throw new Error('INVALID_TEMPLATE_PURPOSE');
+        const event = delivery.party.event;
+        const firstSession = event.sessions[0];
+        // The dynamic data comes from the current event and recipient; the
+        // organiser-authored email design is frozen at queue time.
+        let eventDate = 'See your invitation';
+        if (firstSession) {
+          try {
+            eventDate = new Intl.DateTimeFormat('en-GB', {
+              timeZone: event.timezone, weekday: 'long',
+              day: 'numeric', month: 'long', year: 'numeric',
+            }).format(firstSession.startsAt);
+          } catch {
+            // A corrupt timezone must not leak secrets into provider logs.
+            throw new Error('INVALID_EVENT_TIMEZONE');
+          }
+        }
+        const venue = firstSession
+          ? [firstSession.venueName, firstSession.venueAddress].filter(Boolean).join(' · ')
+          : '';
+        message = renderEventEmail(snapshot, {
+          guest_name: delivery.party.label,
+          event_name: event.title, event_date: eventDate,
+          venue_name: venue || 'See your invitation',
+          invitation_link: url,
+        });
+      }
     } catch {
       await this.db.emailDelivery.updateMany({
         where: { id, status: 'PROCESSING' },

@@ -5,6 +5,9 @@ import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import type { QueueEmailDto } from './dto/queue-email.dto';
 import { deliveryMode } from './email-provider';
+import {
+  defaultEmailTemplate, snapshotEmailTemplate,
+} from '../email-templates/email-template-renderer';
 
 /** Do not return private invitation tokens, token hashes or provider credentials. */
 const publicJob = {
@@ -64,11 +67,22 @@ export class EmailDeliveryService {
         ? 'A previous send has an uncertain outcome. Check your provider before sending again'
         : 'An invitation email is already waiting to send for this party');
     }
+    // Snapshot the custom invitation design now, not when the worker runs.
+    // A pending email must never silently change because the organiser later
+    // edits its template. No bearer link or recipient token lives in this JSON.
+    const configured = await this.db.eventEmailTemplate.findUnique({
+      where: { eventId_purpose: { eventId, purpose: 'INVITATION' } },
+    });
+    const snapshot = snapshotEmailTemplate(
+      'INVITATION', configured?.version ?? 0,
+      configured ?? defaultEmailTemplate('INVITATION'),
+    );
     try {
       return await this.db.emailDelivery.create({
         data: {
           partyId, requestId: dto.requestId, requestedById: ownerId,
           recipient: party.contactEmail.toLowerCase(), invitationHash: invitation.tokenHash,
+          templateSnapshot: snapshot as unknown as Prisma.InputJsonValue,
         }, select: publicJob,
       });
     } catch (error) {
