@@ -16,8 +16,12 @@ export function GuestNotificationAction({ purpose }: {
     // Action URLs keep bearer credentials in fragments, not GET routes or
     // access logs. Only a deliberate click sends the token in a POST body.
     const credential = new URLSearchParams(window.location.hash.slice(1)).get('token');
-    setToken(credential);
-    window.history.replaceState(null, '', window.location.pathname);
+    // In React Strict Mode development the effect runs twice; after clearing
+    // the URL fragment, do not wipe the token already captured on first run.
+    if (credential) {
+      setToken(credential);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
   }, []);
 
   async function apply() {
