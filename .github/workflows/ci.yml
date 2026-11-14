@@ -37,6 +37,8 @@ jobs:
           DATABASE_URL: postgresql://inviteflow:dev@localhost:5432/inviteflow
       - name: Typecheck
         run: npm run typecheck
+        env:
+          API_INTERNAL_URL: http://api:8001
       - name: Lint
         run: npm run lint
       - name: Unit tests
@@ -49,4 +51,69 @@ jobs:
         run: npm run build
         env:
           DATABASE_URL: postgresql://inviteflow:dev@localhost:5432/inviteflow
-          API_INTERNAL_URL: http://localhost:8001
+          API_INTERNAL_URL: http://api:8001
+
+  container-build:
+    name: Docker deployment build and smoke
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: inviteflow
+          POSTGRES_PASSWORD: dev
+          POSTGRES_DB: inviteflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U inviteflow -d inviteflow"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate production Compose configuration
+        env:
+          DATABASE_URL: postgresql://prod:ci-only@db.example:5432/inviteflow?sslmode=require
+          FRONTEND_URL: https://inviteflow.example
+          PUBLIC_WEB_URL: https://inviteflow.example
+          INVITATION_LINK_SECRET: ci-only-configuration-not-a-production-secret-12345678
+        run: docker compose -f compose.production.yml config --quiet
+      - name: Build API container
+        run: docker build --file deploy/Dockerfile --target api --tag inviteflow-api:ci .
+      - name: Verify API compiled entrypoint
+        run: docker run --rm inviteflow-api:ci node -e "require('node:fs').accessSync('/app/apps/api/dist/main.js')"
+      - name: Build frontend container
+        run: docker build --file deploy/Dockerfile --target web --tag inviteflow-web:ci .
+      - name: Verify Next.js production assets
+        run: docker run --rm inviteflow-web:ci node -e "require('node:fs').accessSync('/app/apps/web/.next/BUILD_ID')"
+      - name: Smoke test container API and same-origin frontend proxy
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker network create inviteflow-ci
+          # GitHub's Postgres service publishes port 5432 to the runner host.
+          DB_URL=postgresql://inviteflow:dev@host.docker.internal:5432/inviteflow
+          docker run --rm --network inviteflow-ci --add-host=host.docker.internal:host-gateway \
+            -e DATABASE_URL="$DB_URL" inviteflow-api:ci \
+            npm run prisma:deploy -w @inviteflow/api
+          docker run -d --name api --network inviteflow-ci \
+            --add-host=host.docker.internal:host-gateway \
+            -e NODE_ENV=development -e DATABASE_URL="$DB_URL" \
+            -e FRONTEND_URL=http://localhost:3000 \
+            -e PUBLIC_WEB_URL=http://localhost:3000 \
+            -e INVITATION_LINK_SECRET=ci-only-invitation-signing-key-1234567890 \
+            -e EMAIL_WORKER_ENABLED=false inviteflow-api:ci
+          docker run -d --name web --network inviteflow-ci \
+            -p 127.0.0.1:3000:3000 inviteflow-web:ci
+          # The URL goes through Next.js's internal API rewrite to the
+          # private NestJS container. Both containers must boot for it to pass.
+          for i in $(seq 1 35); do
+            if curl -fsS http://127.0.0.1:3000/api/v1/health/ready | grep -q '"status":"ok"'; then
+              echo "Container smoke test succeeded"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Container startup or API rewrite failed"
+          exit 1

@@ -1,134 +1,142 @@
-# InviteFlow — Sprint 1
+# InviteFlow
 
 **Beautiful invitations. Meaningful celebrations.**
 
-A multi-event invitation platform. This is the first implementation sprint:
-Next.js frontend, NestJS backend, Prisma/PostgreSQL, registration, login,
-server-side session enforcement, protected dashboard and basic tests.
+InviteFlow is an event invitation and RSVP platform built as a TypeScript
+monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
+**PostgreSQL**.
 
-> **Status:** Source scaffold, not yet runtime-verified. npm registry and Docker
-> are unavailable in the packaging environment. Follow verification below.
-> Authentication is for local development only until verification, password
-> reset, production security review and deployment safeguards are completed.
+**Project status:** Sprints 1–7 merged; Sprint 8 production-readiness work is
+under review. This repository is **not certified for public launch**. See
+the remaining launch gates below.
 
-## 1. Requirements
+## Features
 
-- Node.js 22 LTS (22.12+), npm 10+
-- Docker Desktop / Docker Engine with Compose
-- Internet access for the first `npm install`
-- Cursor or VS Code (optional)
+- Organiser registration, login, and sliding HttpOnly server-side sessions.
+- Multi-event management: event type, time zone, sessions, venues and publishing.
+- Versioned invitation designs and private, revocable invitation URLs.
+- Guest-party lists, allocated named seats, plus-ones and CSV import.
+- Guest RSVP attendance per named person and eligible event session.
+- Event/session capacity and concurrent submission protections, idempotent
+  retries and revision-checked edits.
+- Organiser response dashboard, activity analytics, owner-only CSV exports and
+  audited RSVP corrections.
+- Opt-in invitation email queue, preview mode, provider acceptance status and
+  safe handling of uncertain delivery results. WhatsApp sharing is manual.
 
-## 2. First-time setup
+## Development setup
 
-From the **root** of the extracted project:
+Requirements: Node.js 22.12+ (see `.nvmrc`), npm, Docker + Compose.
+
+From the repository root:
 
 ```bash
-# macOS / Linux
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.local.example apps/web/.env.local
-
-npm install
+npm ci
 npm run db:up
 npm run db:generate
 npm run db:migrate
 npm run dev
 ```
 
-On **Windows PowerShell**, replace the two `cp` commands with:
+On Windows PowerShell, use `Copy-Item` instead of `cp`.
 
-```powershell
-Copy-Item apps/api/.env.example apps/api/.env
-Copy-Item apps/web/.env.local.example apps/web/.env.local
+App: http://localhost:3000
+
+API: http://localhost:8001/api/v1
+
+Readiness: http://localhost:8001/api/v1/health/ready
+
+Liveness: http://localhost:8001/api/v1/health/live
+
+For Sprint 7 email testing, add to `apps/api/.env`:
+
+```dotenv
+EMAIL_DELIVERY_MODE=preview
+EMAIL_WORKER_ENABLED=true
+PUBLIC_WEB_URL=http://localhost:3000
 ```
 
-Open:
+Preview **never sends real mail**. A real sender needs explicit provider
+credentials and a publicly reachable HTTPS invitation origin.
 
-- Frontend: http://localhost:3000
-- Register: http://localhost:3000/register
-- Dashboard: http://localhost:3000/dashboard
-- API health: http://localhost:8001/api/v1/health
-
-The development database has a deliberately local-only password and binds to
-`127.0.0.1`. Never use these credentials in production.
-
-## 3. Run checks
+## Common commands
 
 ```bash
-npm run db:generate
+npm run dev
 npm run typecheck
 npm run lint
 npm test
+npm run test:integration -w @inviteflow/api
 npm run build
+npm run db:generate
+npm run db:migrate
 ```
 
-CI uses the committed `package-lock.json` with `npm ci` for reproducible installs.
-When dependencies change, update and commit the lockfile alongside the manifests.
-Next.js generates `apps/web/next-env.d.ts` automatically via `next typegen`,
-which runs before the frontend TypeScript check.
+Integration tests require the local PostgreSQL database. CI uses a disposable
+PostgreSQL 16 instance, generates the Prisma client, deploys migrations, runs
+typecheck/lint/tests and verifies production builds.
 
-## 4. Useful commands
-
-| Command              | Purpose                             |
-| -------------------- | ----------------------------------- |
-| `npm run dev`        | Start Next.js and NestJS together   |
-| `npm run dev:web`    | Start frontend only                 |
-| `npm run dev:api`    | Start backend only                  |
-| `npm run db:up`      | Start local PostgreSQL              |
-| `npm run db:down`    | Stop database (retains data volume) |
-| `npm run db:migrate` | Apply development migrations        |
-| `npm run db:studio`  | Open Prisma's database browser      |
-| `npm run test`       | Run backend unit tests              |
-| `npm run build`      | Compile backend and frontend        |
-
-### Ports
-
-- `3000`: Next.js website and same-origin `/api/v1` proxy
-- `8001`: NestJS API
-- `5432`: PostgreSQL, bound to localhost only
-
-## 5. Architecture
+## Architecture
 
 ```text
-Browser :3000  --->  Next.js frontend
-     |                 |
-     |    /api/v1/*    | rewrite
-     +-----------------+------> NestJS API :8001
-                                      |
-                                      v
-                              PostgreSQL :5432
-                               User + Session
+Browser
+  |
+  v
+Next.js (:3000) -- same-origin /api/v1/* proxy --> NestJS (:8001)
+    |                                               |
+    |                                               v
+    |                                        PostgreSQL (Prisma)
+    |                                               |
+    |                                               v
+    |                                          Email job queue
+    |                                               |
+    |                                               v
+    |                                         Email worker (opt-in)
+    v
+Private guest invitation pages
 ```
 
-The session cookie is HttpOnly and never exposed in localStorage.
-Only the session token hash is saved in the DB. Guests do not have accounts;
-invitation token flows will be built in Sprint 4.
+Only hashes of organiser session cookies and invitation bearer credentials
+are stored in PostgreSQL. Guests do not need accounts to respond.
 
-## 6. API routes
+## Deployment reference
 
-- `GET /api/v1/health` — database health
-- `POST /api/v1/auth/register` — register and issue session
-- `POST /api/v1/auth/login` — verify password and issue session
-- `GET /api/v1/auth/me` — protected user data
-- `POST /api/v1/auth/logout` — revoke session and clear cookie
+See:
+- `docs/SPRINT-08-DEPLOYMENT-RUNBOOK.md`: first deployment, HTTPS proxy,
+  migrations, smoke tests, backups and rollback.
+- `docs/ADR-008-production-runtime-and-deployment.md`: deployment choices
+  and security trade-offs.
+- `deploy/Dockerfile` and `compose.production.yml`: non-root container
+  images and a separate one-shot migration service.
+- `docs/SPRINT-07-WALKTHROUGH.md`: safe email preview and Resend setup.
 
-## 7. Known limitations and troubleshooting
+Production environment values must be stored **outside Git**. Run
+`docker compose --env-file /secure/inviteflow.env -f compose.production.yml
+config --quiet` to validate the resolved deployment definition.
+Prisma production migrations use `prisma migrate deploy`; never
+`migrate reset` in production.
 
-- **`npm install` fails:** verify internet/DNS access; dependencies aren't bundled.
-- **Port 5432 busy:** stop another PostgreSQL service or edit Compose and DB URL.
-- **Database not ready:** check `docker compose ps` and `docker compose logs postgres`.
-- **Prisma import missing:** run `npm run db:generate` after installing packages.
-- **Dashboard redirects:** the session cookie may have expired, or the API/DB
-  is down. Check the API health endpoint and browser network panel.
-- **Email verification/reset:** deliberately deferred; do not onboard real users.
-- **Environment changes:** restart both dev servers after editing env files.
+## Release blockers and security
 
-## 8. Project documentation
+The API uses production-only HTTPS configuration checks, secure
+`__Host-` cookies, origin validation, DB readiness checks and privacy-safe
+request IDs/logging. These are useful controls, but **not a replacement for
+a security review**.
 
-- `docs/SPRINT-01-WALKTHROUGH.md` — detailed code and architecture explanations
-- `docs/SPRINT-01-ACCEPTANCE.md` — testable completion criteria
-- `docs/ADR-001-sessions.md` — why we chose opaque sessions
+Before inviting real public users or handling personal data at scale:
+- Decide and implement organiser email verification and password recovery
+  (intentionally deferred in earlier sprints), plus access-recovery policy.
+- Test an HTTPS deployment, managed PostgreSQL TLS, encrypted backups and a
+  real restore/rollback procedure.
+- Confirm GDPR retention/deletion rules for guests, exported CSV files,
+  submissions, audit history and email delivery records.
+- Put shared, distributed login rate limiting and upstream edge protection
+  in place if running multiple API instances.
+- Verify sender domain, provider behaviour and signed delivery/bounce webhooks;
+  provider **ACCEPTED** does not guarantee inbox **DELIVERED**.
+- Add external monitoring/alerts and conduct accessibility, performance and
+  penetration testing in the intended hosting environment.
 
-## 9. Next sprint
-
-Sprint 2 will add the event domain, sessions/ceremonies, event ownership checks,
-draft/publish state and event management dashboard.
+Sprints and design decisions are documented under `docs/`.

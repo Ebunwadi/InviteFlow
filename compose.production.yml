@@ -1,0 +1,70 @@
+# Production-oriented deployment example. Keep all secrets in the host's
+# environment or a secret manager. Run behind a TLS-terminating reverse proxy.
+# PostgreSQL is deliberately external/managed: no development DB is exposed.
+x-build: &app-build
+  context: .
+  dockerfile: deploy/Dockerfile
+  args:
+    API_INTERNAL_URL: http://api:8001
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "8001"
+  DATABASE_URL: ${DATABASE_URL:?DATABASE_URL required}
+  FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL required}
+  PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:?PUBLIC_WEB_URL required}
+  INVITATION_LINK_SECRET: ${INVITATION_LINK_SECRET:?INVITATION_LINK_SECRET required}
+  SESSION_DAYS: ${SESSION_DAYS:-7}
+  SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-30}
+  EMAIL_DELIVERY_MODE: ${EMAIL_DELIVERY_MODE:-preview}
+  EMAIL_WORKER_ENABLED: ${EMAIL_WORKER_ENABLED:-false}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+
+services:
+  migrate:
+    build:
+      <<: *app-build
+      target: api
+    environment: *api-env
+    command: ["npm", "run", "prisma:deploy", "-w", "@inviteflow/api"]
+    restart: "no"
+
+  api:
+    build:
+      <<: *app-build
+      target: api
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    expose:
+      - "8001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/api/v1/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    build:
+      <<: *app-build
+      target: web
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      API_INTERNAL_URL: http://api:8001
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

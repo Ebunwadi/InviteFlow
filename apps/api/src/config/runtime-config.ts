@@ -1,0 +1,73 @@
+/**
+ * Fail closed at startup when a production deployment is missing basic
+ * security settings. Never print environment values or secrets in errors.
+ * In development, local HTTP and the existing local database are supported.
+ */
+export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): void {
+  const production = env.NODE_ENV === 'production';
+  if (env.NODE_ENV && !['development', 'test', 'production'].includes(env.NODE_ENV)) {
+    throw new Error('Unsupported NODE_ENV; use development, test or production');
+  }
+
+  const mode = env.EMAIL_DELIVERY_MODE ?? 'preview';
+  if (!['preview', 'resend'].includes(mode)) {
+    throw new Error('EMAIL_DELIVERY_MODE must be preview or resend');
+  }
+  if (env.EMAIL_WORKER_ENABLED && !['true', 'false'].includes(env.EMAIL_WORKER_ENABLED)) {
+    throw new Error('EMAIL_WORKER_ENABLED must be true or false');
+  }
+  const port = Number(env.PORT ?? '8001');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be a valid TCP port');
+  }
+  const idleDays = Number(env.SESSION_DAYS ?? 7);
+  const maxDays = Number(env.SESSION_MAX_DAYS ?? 30);
+  if (!Number.isInteger(idleDays) || idleDays < 1 || idleDays > 30 ||
+      !Number.isInteger(maxDays) || maxDays < 7 || maxDays < idleDays || maxDays > 90) {
+    throw new Error('Invalid session lifetime configuration');
+  }
+  if (!production && mode !== 'resend') return;
+
+  function origin(name: 'FRONTEND_URL' | 'PUBLIC_WEB_URL'): URL {
+    let parsed: URL;
+    try { parsed = new URL(env[name] ?? ''); }
+    catch { throw new Error(name + ' must be a public HTTPS origin'); }
+    if (parsed.protocol !== 'https:' ||
+        !parsed.hostname.includes('.') ||
+        ['localhost', '127.0.0.1'].includes(parsed.hostname) ||
+        parsed.username || parsed.password || parsed.pathname !== '/' ||
+        parsed.search || parsed.hash) {
+      throw new Error(name + ' must be a public HTTPS origin');
+    }
+    return parsed;
+  }
+
+  if (production) {
+    let database: URL;
+    try { database = new URL(env.DATABASE_URL ?? ''); }
+    catch { throw new Error('Production DATABASE_URL is required'); }
+    if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
+        !database.hostname || !database.username ||
+        ['localhost', '127.0.0.1', '::1'].includes(database.hostname)) {
+      throw new Error('Production DATABASE_URL must point to a remote PostgreSQL service');
+    }
+    if (!['require', 'verify-ca', 'verify-full'].includes(
+      database.searchParams.get('sslmode') ?? '',
+    )) {
+      throw new Error('Production DATABASE_URL must explicitly require PostgreSQL TLS');
+    }
+    const secret = env.INVITATION_LINK_SECRET;
+    if (!secret || Buffer.byteLength(secret, 'utf8') < 32 ||
+        ['CHANGE_ME', 'inviteflow_dev_only'].includes(secret)) {
+      throw new Error('Production invitation signing secret must be at least 32 random bytes');
+    }
+    origin('FRONTEND_URL');
+    origin('PUBLIC_WEB_URL');
+  }
+  if (mode === 'resend') {
+    origin('PUBLIC_WEB_URL');
+    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+      throw new Error('Real email sending requires RESEND_API_KEY and EMAIL_FROM');
+    }
+  }
+}
