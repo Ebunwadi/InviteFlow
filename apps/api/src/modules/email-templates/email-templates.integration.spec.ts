@@ -137,6 +137,78 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
     expect((await service.list(owner.id, event.id)).find(t => t.purpose === 'INVITATION')?.version)
       .toBe(3);
 
+    // Multiple named templates can coexist for one event and purpose.
+    const alternative = await service.create(owner.id, event.id, {
+      ...defaultEmailTemplate('INVITATION'), expectedVersion: 0,
+      purpose: 'INVITATION', name: 'Evening Gold',
+      subject: 'Golden invitation to {{event_name}}',
+    });
+    expect(alternative.version).toBe(1);
+    expect(alternative.isActive).toBe(false);
+    expect((await service.list(owner.id, event.id)).filter(t => t.purpose === 'INVITATION'))
+      .toHaveLength(2);
+    await expect(service.create(owner.id, event.id, {
+      ...defaultEmailTemplate('INVITATION'), expectedVersion: 0,
+      purpose: 'INVITATION', name: 'Evening Gold',
+    })).rejects.toThrow(ConflictException);
+    await expect(service.update(outsider.id, event.id, alternative.id, {
+      ...defaultEmailTemplate('INVITATION'), expectedVersion: 1,
+      name: 'Not mine',
+    })).rejects.toThrow(NotFoundException);
+    const renamed = await service.update(owner.id, event.id, alternative.id, {
+      ...defaultEmailTemplate('INVITATION'), expectedVersion: 1,
+      name: 'Gold & Green',
+      subject: 'Our favourite design for {{event_name}}',
+    });
+    expect(renamed.version).toBe(2);
+    expect(renamed.name).toBe('Gold & Green');
+    await expect(service.update(owner.id, event.id, alternative.id, {
+      ...defaultEmailTemplate('INVITATION'), expectedVersion: 1,
+      name: 'Stale update',
+    })).rejects.toThrow(ConflictException);
+
+    const chosen = await service.activate(owner.id, event.id, alternative.id);
+    expect(chosen.isActive).toBe(true);
+    const afterActivation = await service.list(owner.id, event.id);
+    expect(afterActivation.filter(t => t.purpose === 'INVITATION' && t.isActive))
+      .toHaveLength(1);
+    expect(afterActivation.find(t => t.id === versionTwo.id)?.isActive).toBe(false);
+
+    // New queues use the active design. Deleting that design afterwards does
+    // not alter the queued content; another design is promoted automatically.
+    const nextParty = await guests.create(owner.id, event.id, {
+      label: 'Second family', guestNames: ['Another Person'], allowedSeats: 1,
+      contactEmail: 'second-family@example.test', sessionIds: [session.id],
+    });
+    await guests.issue(owner.id, event.id, nextParty.id);
+    const queuedNext = await delivery.queue(owner.id, event.id, nextParty.id, {
+      requestId: randomUUID(),
+    });
+    const frozenNext = await db.emailDelivery.findUniqueOrThrow({
+      where: { id: queuedNext.id },
+    });
+    expect(JSON.stringify(frozenNext.templateSnapshot)).toContain('Our favourite design');
+    await expect(service.remove(outsider.id, event.id, alternative.id))
+      .rejects.toThrow(NotFoundException);
+    const removed = await service.remove(owner.id, event.id, alternative.id);
+    expect(removed.deleted).toBe(true);
+    expect(removed.activeId).toBe(versionTwo.id);
+    expect((await service.list(owner.id, event.id))
+      .find(t => t.purpose === 'INVITATION')?.isActive).toBe(true);
+    expect((await db.emailDelivery.findUniqueOrThrow({
+      where: { id: queuedNext.id },
+    })).templateSnapshot).toEqual(frozenNext.templateSnapshot);
+    expect(await worker.processNext()).toBe(true);
+    expect(send.mock.calls[1][0].subject).toBe('Our favourite design for April Wedding');
+
+    // Deleting the final saved design restores the built-in invitation.
+    const last = await service.remove(owner.id, event.id, versionTwo.id);
+    expect(last.activeId).toBeNull();
+    const defaultsAgain = await service.list(owner.id, event.id);
+    expect(defaultsAgain.find(t => t.purpose === 'INVITATION')).toMatchObject({
+      id: null, version: 0, isActive: true, isCustom: false,
+    });
+
     const reminder = await service.save(owner.id, event.id, 'REMINDER', {
       ...defaultEmailTemplate('REMINDER'), expectedVersion: 0,
     });
@@ -147,7 +219,11 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
     expect(update.version).toBe(1);
     await events.archive(owner.id, event.id);
     await expect(service.save(owner.id, event.id, 'INVITATION', {
-      ...defaultEmailTemplate('INVITATION'), expectedVersion: 3,
+      ...defaultEmailTemplate('INVITATION'), expectedVersion: 0,
+    })).rejects.toThrow(ConflictException);
+    await expect(service.create(owner.id, event.id, {
+      ...defaultEmailTemplate('REMINDER'), expectedVersion: 0,
+      purpose: 'REMINDER', name: 'After archive',
     })).rejects.toThrow(ConflictException);
   });
 });
