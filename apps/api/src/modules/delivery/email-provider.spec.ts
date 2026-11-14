@@ -36,6 +36,32 @@ describe('safe invitation email composing and provider defaults', () => {
     expect(() => publicInvitationUrl('abc')).toThrow(/public HTTPS/);
   });
 
+  it('rejects unconfigured Gmail SMTP without making network calls', async () => {
+    const initial = {
+      mode: process.env.EMAIL_DELIVERY_MODE,
+      username: process.env.GMAIL_SMTP_USER,
+      password: process.env.GMAIL_SMTP_APP_PASSWORD,
+    };
+    process.env.EMAIL_DELIVERY_MODE = 'gmail';
+    delete process.env.GMAIL_SMTP_USER;
+    delete process.env.GMAIL_SMTP_APP_PASSWORD;
+    try {
+      await expect(new EmailProvider().send({
+        idempotencyKey: 'test-123', to: 'guest@example.test',
+        subject: 'Test', text: 'Test', html: '<p>Test</p>',
+      })).rejects.toThrow('GMAIL_SMTP_NOT_CONFIGURED');
+    } finally {
+      for (const [key, val] of [
+        ['EMAIL_DELIVERY_MODE', initial.mode],
+        ['GMAIL_SMTP_USER', initial.username],
+        ['GMAIL_SMTP_APP_PASSWORD', initial.password],
+      ] as const) {
+        if (val === undefined) delete process.env[key];
+        else process.env[key] = val;
+      }
+    }
+  });
+
   it('defaults to preview mode and never fetches a provider URL', async () => {
     delete process.env.EMAIL_DELIVERY_MODE;
     const existingFetch = global.fetch;

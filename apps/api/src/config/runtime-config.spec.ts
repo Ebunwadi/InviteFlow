@@ -66,6 +66,8 @@ describe('production configuration safety', () => {
       .toThrow(/PUBLIC_WEB_URL/);
     expect(() => validateRuntimeConfig({ ...gmail, GMAIL_SMTP_APP_PASSWORD: '' }))
       .toThrow(/GMAIL_SMTP_APP_PASSWORD/);
+    expect(() => validateRuntimeConfig({ ...gmail, GMAIL_SMTP_USER: 'forged@example.com' }))
+      .toThrow(/GMAIL_SMTP_USER/);
     expect(() => validateRuntimeConfig({ ...prod, EMAIL_DELIVERY_MODE: 'gmail' }))
       .toThrow(/only supported for local/);
   });

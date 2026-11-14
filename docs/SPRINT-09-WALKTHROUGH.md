@@ -83,3 +83,47 @@ real sending on a non-public staging instance, follow the verify link, and
 refresh the dashboard. Request a reset for a known and unknown email (both
 must show the same message). Change password, verify old sessions fail,
 new password works, and replay of the link is rejected.
+
+## Test sender: personal Gmail SMTP (development only)
+
+If you want to **send FROM a personal @gmail.com address**, Resend's verified
+domain approach does not work for that sender. Use the optional Gmail SMTP
+transport introduced on this Sprint 9 branch. The Gmail transport is
+deliberately refused when `NODE_ENV=production`; it is not a scalable
+commercial invitation mailer.
+
+1. Enable 2-Step Verification in Google Account settings. Create a dedicated
+   16-character **Google App Password** (if your account permits them).
+2. Put these values in `apps/api/.env` (local, gitignored):
+
+```dotenv
+NODE_ENV=development
+EMAIL_DELIVERY_MODE=gmail
+EMAIL_WORKER_ENABLED=true
+GMAIL_SMTP_USER=youraddress@gmail.com
+GMAIL_SMTP_APP_PASSWORD=replace-with-your-16-character-app-password
+PUBLIC_WEB_URL=https://your-real-test-domain.trycloudflare.com
+FRONTEND_URL=https://your-real-test-domain.trycloudflare.com
+ACCOUNT_ACTION_SECRET=your-independent-existing-secret
+```
+
+3. Run Next.js/NestJS locally, publish the web app through a temporary
+   HTTPS tunnel (e.g. `cloudflared tunnel --url http://localhost:3000`).
+   Set the actual tunnel origin above, then restart the API. Use only test
+   data; this tunnel makes the local web app reachable from the internet.
+4. Register a test organiser, or request verification for an existing
+   unverified organiser. Email goes FROM the authenticated Gmail address.
+5. Confirm receipt at the **recipient** mailbox (which may be a different
+   address). Test email verification and password reset separately.
+6. Check the Gmail account's Sent folder, then the recipient's inbox/spam.
+   SMTP ACCEPTED is *not* proof of mailbox delivery.
+7. After testing set `EMAIL_DELIVERY_MODE=preview`, stop the tunnel, and
+   revoke the Google App Password if it is no longer needed.
+
+**Never put the Google App Password into chat, GitHub, examples or CI logs.**
+Only the app password is used; your ordinary Google password is never used.
+If Google does not permit App Passwords, switch to Gmail OAuth2 or a
+verified-domain transactional provider. Gmail's sending limits and anti-spam
+controls make it unsuitable as InviteFlow's eventual multi-organiser sending
+infrastructure. No Gmail provider webhooks or idempotent SMTP retries are
+implemented: unknown send outcomes remain in REVIEW.
