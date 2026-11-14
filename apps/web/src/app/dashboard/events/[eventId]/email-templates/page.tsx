@@ -8,7 +8,7 @@ import { OrganiserShell } from '@/components/organiser-shell';
 import { api } from '@/lib/api';
 import type { EventDetail } from '@/lib/events';
 import {
-  EMAIL_VARIABLES, TEMPLATE_PURPOSES,
+  CUSTOM_TEMPLATE_STARTER, EMAIL_VARIABLES, TEMPLATE_PURPOSES,
 } from '@/lib/email-templates';
 import type {
   EmailPreview, EmailTemplateData, EmailTemplatePurpose,
@@ -95,9 +95,10 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   }
 
   async function selectTemplate(next: EmailTemplateRecord) {
-    if (next.id === draft?.id && next.purpose === draft.purpose) return;
+    if (next.id === draft?.id && next.purpose === draft?.purpose) return;
     if (dirty && !window.confirm('Discard your unsaved changes?')) return;
-    setDraft(next); setDirty(false); setPreview(null); setError(''); setNotice('');
+    setDraft(next); setPurpose(next.purpose); setCreateOpen(false);
+    setDirty(false); setPreview(null); setError(''); setNotice('');
     setBusy(true);
     try { setPreview(await previewRequest(next)); }
     catch (cause: unknown) {
@@ -106,7 +107,6 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   }
 
   async function createTemplate() {
-    if (!draft) return;
     const name = newName.trim();
     if (name.length < 2 || name.length > 120) {
       setError('Template name must be between 2 and 120 characters.');
@@ -114,12 +114,13 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
     }
     setBusy(true); setError(''); setNotice('');
     try {
-      // Create a new copy of the design currently shown in the editor.
+      // Independent top-level card. No built-in category is selected or
+      // copied; the server stores this template under purpose CUSTOM.
       const created = await api<EmailTemplateRecord>(
         '/events/' + eventId + '/email-templates/saved', {
           method: 'POST', body: JSON.stringify({
-            ...templateWrite(draft), expectedVersion: 0,
-            purpose: draft.purpose, name,
+            ...CUSTOM_TEMPLATE_STARTER, expectedVersion: 0,
+            purpose: 'CUSTOM', name,
           }),
         },
       );
@@ -128,9 +129,8 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
       );
       setTemplates(updated); setDraft(created); setPurpose(created.purpose);
       setDirty(false); setCreateOpen(false); setNewName('');
-      setNotice(created.isActive
-        ? 'Created "' + created.name + '" and made it active.'
-        : 'Created "' + created.name + '". Select "Use for sending" to activate it.');
+      setNotice('Created "' + created.name +
+        '" alongside the three built-in templates. You can now edit and preview it.');
       try { setPreview(await previewRequest(created)); }
       catch { setPreview(null); }
     } catch (cause: unknown) {
@@ -139,7 +139,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   }
 
   async function activateTemplate() {
-    if (!draft?.id || draft.isActive) return;
+    if (!draft?.id || draft.isActive || draft.purpose === 'CUSTOM') return;
     if (dirty && !window.confirm('Discard unsaved edits before activating this design?')) return;
     setBusy(true); setError(''); setNotice('');
     try {
@@ -170,8 +170,12 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
       const updated = await api<EmailTemplateRecord[]>(
         '/events/' + eventId + '/email-templates',
       );
-      const next = activeForPurpose(updated, deleted.purpose);
-      setTemplates(updated); setDraft(next ?? null); setDirty(false); setPreview(null);
+      // Standalone CUSTOM has no built-in category to fall back to.
+      // Return to Invitation after deleting the currently selected custom.
+      const nextPurpose = deleted.purpose === 'CUSTOM' ? 'INVITATION' : deleted.purpose;
+      const next = activeForPurpose(updated, nextPurpose);
+      setTemplates(updated); setDraft(next ?? null); setPurpose(nextPurpose);
+      setDirty(false); setPreview(null);
       setCreateOpen(false);
       setNotice('Deleted "' + deleted.name + '". Existing queued emails are unchanged.');
       if (next) {
@@ -224,9 +228,11 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
         saved,
       ]);
       setDraft(saved); setDirty(false);
-      setNotice(saved.isActive
-        ? 'Template v' + saved.version + ' saved. New emails will use this design.'
-        : 'Template v' + saved.version + ' saved. Activate it to use for new emails.');
+      setNotice(saved.purpose === 'CUSTOM'
+        ? 'Standalone template v' + saved.version + ' saved. Custom sending is not yet enabled.'
+        : saved.isActive
+          ? 'Template v' + saved.version + ' saved. New emails for this workflow use it.'
+          : 'Template v' + saved.version + ' saved. Activate it for new emails.');
       // Preview failure after a successful save must NOT appear as a failed
       // save, which could encourage accidental duplicate versions.
       try { setPreview(await previewRequest(saved)); }
@@ -251,7 +257,9 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   const archived = event.status === 'ARCHIVED';
   const selected = TEMPLATE_PURPOSES.find(item => item.key === purpose);
   const mayEdit = !archived && !busy;
-  const savedTemplates = templates.filter(item => item.purpose === purpose);
+  // These have their own top-level cards, outside the three fixed workflows.
+  const additionalTemplates = templates.filter(item =>
+    item.purpose === 'CUSTOM' || !item.isActive);
 
   return <div className="shell py-10 pb-24">
     <Link href={'/dashboard/events/' + eventId}
@@ -275,76 +283,93 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
     {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
     {notice && <p role="status" className="mt-5 rounded-lg bg-green-50 p-4 text-green-900">{notice}</p>}
 
-    <nav aria-label="Email template types" className="grid sm:grid-cols-3 gap-3 mt-8">
+    <nav aria-label="Email templates" className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-8">
       {TEMPLATE_PURPOSES.map(item => {
-        const stored = templates.find(t => t.purpose === item.key);
-        return <button key={item.key} type="button" aria-pressed={purpose === item.key}
+        const stored = activeForPurpose(templates, item.key);
+        const isSelected = draft.id === stored?.id && draft.purpose === item.key;
+        return <button key={item.key} type="button" aria-pressed={isSelected}
           disabled={busy} onClick={() => void selectPurpose(item.key)}
           className={'panel text-left p-5 border-2 transition-colors ' +
-            (purpose === item.key ? 'border-[#315c4a] bg-[#f1f5ed]' : 'border-transparent')}>
+            (isSelected ? 'border-[#315c4a] bg-[#f1f5ed]' : 'border-transparent')}>
           <strong className="block text-lg">{item.name}</strong>
           <span className="block text-xs mt-2 text-[#728276]">{item.description}</span>
           <span className="block text-xs mt-2 font-semibold text-[#426b53]">
-            {stored?.isCustom ? 'Custom v' + stored.version : 'Built-in template'}
+            {stored?.isCustom ? 'Saved v' + stored.version : 'Built-in template'}
           </span>
         </button>;
       })}
+      {additionalTemplates.map(template => {
+        const isSelected = draft.id === template.id && draft.purpose === template.purpose;
+        return <button key={template.id} type="button" aria-pressed={isSelected}
+          disabled={busy} onClick={() => void selectTemplate(template)}
+          className={'panel text-left p-5 border-2 transition-colors ' +
+            (isSelected ? 'border-[#315c4a] bg-[#f1f5ed]' : 'border-transparent')}>
+          <strong className="block text-lg">{template.name}</strong>
+          <span className="block text-xs mt-2 text-[#728276]">
+            {template.purpose === 'CUSTOM' ? 'Your custom template' :
+              'Alternative ' + template.purpose.toLowerCase().replace('_', ' ') + ' design'}
+          </span>
+          <span className="block text-xs mt-2 font-semibold text-[#426b53]">
+            Version {template.version} · {template.purpose === 'CUSTOM'
+              ? 'Standalone / preview only' : 'Not active'}
+          </span>
+        </button>;
+      })}
+      <button type="button" disabled={!mayEdit} aria-expanded={createOpen}
+        onClick={() => {
+          if (dirty && !window.confirm('Discard your unsaved changes to create a new template?')) return;
+          setCreateOpen(open => !open); setNewName(''); setError('');
+        }}
+        className="panel p-5 border-2 border-dashed border-[#b5c9b9] text-left
+          hover:border-[#315c4a] hover:bg-[#f3f7f0] disabled:opacity-50">
+        <Plus size={22} className="text-[#315c4a] mb-3"/>
+        <strong className="block text-lg">New template</strong>
+        <span className="block text-xs mt-2 text-[#728276]">
+          Create a separate email template alongside these three defaults.
+        </span>
+      </button>
     </nav>
 
-    <section className="panel mt-6 p-5 space-y-4" aria-label="Saved email designs">
-      <div className="flex flex-wrap gap-4 items-center justify-between">
-        <div>
-          <h2 className="font-serif text-2xl">Saved designs</h2>
-          <p className="text-sm text-[#728276] mt-1">
-            Keep several designs. Only the active one is used for newly queued emails.
-          </p>
-        </div>
-        <button type="button" className="btn-secondary" disabled={!mayEdit}
-          onClick={() => { setCreateOpen(open => !open); setNewName(''); }}>
-          <Plus size={16}/> New template
-        </button>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {savedTemplates.map(template =>
-          <button type="button" key={template.id ?? 'built-in'}
-            disabled={busy} aria-pressed={draft.id === template.id}
-            onClick={() => void selectTemplate(template)}
-            className={'rounded-xl border px-4 py-3 text-left text-sm ' +
-              (draft.id === template.id
-                ? 'border-[#315c4a] bg-[#f0f5ec]' : 'border-[#d6dfd4]')}>
-            <span className="font-semibold">{template.name}</span>
-            {template.isActive && <span className="ml-2 text-[#31674f]">· Active</span>}
-            <span className="block text-xs mt-1 text-[#718276]">
-              {template.isCustom ? 'Version ' + template.version : 'Built-in default'}
-            </span>
-          </button>)}
-      </div>
-      {createOpen && <div className="border-t pt-4 flex flex-wrap items-end gap-3">
+    {createOpen && <section className="panel mt-4 p-5" aria-label="Create custom email template">
+      <h2 className="font-serif text-2xl">Create a standalone template</h2>
+      <p className="text-sm text-[#718276] mt-2">
+        Give it a name, then personalise its subject, message and appearance.
+        It will appear as its own card above, not under Invitation, Reminder or Event Update.
+      </p>
+      <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className="flex-1 min-w-48">
-          <label htmlFor="new-template-name" className="label">New template name</label>
-          <input id="new-template-name" className="input" minLength={2} maxLength={120}
-            placeholder="e.g. Floral wedding invitation"
+          <label htmlFor="new-template-name" className="label">Template name</label>
+          <input id="new-template-name" className="input" minLength={2}
+            maxLength={120} placeholder="e.g. Thank you for celebrating"
             value={newName} onChange={e => setNewName(e.target.value)}/>
         </div>
-        <button className="btn-primary" type="button" disabled={busy || archived}
+        <button className="btn-primary" type="button" disabled={!mayEdit}
           onClick={() => void createTemplate()}>
-          <Plus size={16}/> Create from current design
+          <Plus size={16}/> Create template
         </button>
         <button type="button" className="btn-secondary" disabled={busy}
           onClick={() => setCreateOpen(false)}>Cancel</button>
-      </div>}
-    </section>
+      </div>
+    </section>}
 
     <div className="grid lg:grid-cols-[.95fr_1.05fr] gap-7 mt-8 items-start">
       <section className="panel p-6 sm:p-8 space-y-5" aria-label="Email template editor">
         <div>
-          <h2 className="font-serif text-2xl">{selected?.name} email</h2>
+          <h2 className="font-serif text-2xl">
+            {purpose === 'CUSTOM' ? draft.name : (selected?.name ?? draft.name) + ' email'}
+          </h2>
           <p className="text-sm text-[#728276] mt-2">
             Preview uses a fictional guest. Saving never sends an email.
           </p>
-          {!selected?.activeNow && <p className="text-sm mt-3 text-amber-800">
-            This template is ready to customise. Automated delivery is planned for a later sprint.
-          </p>}
+          {purpose === 'CUSTOM'
+            ? <p className="text-sm mt-3 text-amber-800">
+                This is an independent custom email template. You can design, preview and
+                save it now; sending standalone custom emails will be connected in
+                a future sprint.
+              </p>
+            : !selected?.activeNow && <p className="text-sm mt-3 text-amber-800">
+                This template is ready to customise. Automated delivery is planned for a later sprint.
+              </p>}
         </div>
 
         {draft.isCustom && <div>
@@ -357,14 +382,17 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
             }}/>
         </div>}
         <div className="flex flex-wrap gap-3 items-center">
-          {draft.isActive
-            ? <span className="text-sm font-semibold text-[#31674f] flex gap-2 items-center">
-                <Check size={16}/> Active for new emails
-              </span>
-            : <button type="button" className="btn-secondary" disabled={!mayEdit}
-                onClick={() => void activateTemplate()}>
-                <Check size={16}/> Use for sending
-              </button>}
+          {purpose === 'CUSTOM'
+            ? <span className="text-xs font-semibold text-[#6c776f]">Independent template · preview only</span>
+            : draft.isActive
+              ? <span className="text-sm font-semibold text-[#31674f] flex gap-2 items-center">
+                  <Check size={16}/> Active for {purpose === 'INVITATION'
+                    ? 'invitation emails' : 'the planned workflow'}
+                </span>
+              : <button type="button" className="btn-secondary" disabled={!mayEdit}
+                  onClick={() => void activateTemplate()}>
+                  <Check size={16}/> Use for sending
+                </button>}
           {draft.id && <button type="button" disabled={!mayEdit}
             className="btn-secondary text-red-700" onClick={() => void deleteTemplate()}>
             <Trash2 size={16}/> Delete template
@@ -482,7 +510,9 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
           </div>
           <div className="text-sm mt-3"><strong>Subject:</strong> {preview?.subject || 'Click Preview changes'}</div>
           <p className="text-xs text-[#718276] mt-2">
-            Sent via your configured email provider when you later queue an invitation.
+            {purpose === 'INVITATION'
+              ? 'Active invitation templates are used when you queue a guest invitation.'
+              : 'This preview does not send email. Other sending workflows are not enabled yet.'}
           </p>
         </div>
         <div className="panel overflow-hidden">

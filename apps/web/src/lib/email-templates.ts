@@ -1,4 +1,4 @@
-export type EmailTemplatePurpose = 'INVITATION' | 'REMINDER' | 'EVENT_UPDATE';
+export type EmailTemplatePurpose = 'INVITATION' | 'REMINDER' | 'EVENT_UPDATE' | 'CUSTOM';
 export type EmailTemplateLayout = 'CLASSIC' | 'MINIMAL' | 'ELEGANT';
 
 export type EmailTemplateData = {
@@ -54,3 +54,18 @@ export const EMAIL_VARIABLES = [
   { variable: '{{venue_name}}', description: 'First session venue' },
   { variable: '{{invitation_link}}', description: 'Private link (message/footer only)' },
 ] as const;
+
+
+/** Starting copy for an independent, top-level template, not a child of a
+ * built-in invitation/reminder/update workflow. Organisers edit it afterwards. */
+export const CUSTOM_TEMPLATE_STARTER: EmailTemplateData = {
+  subject: 'A message about {{event_name}}',
+  preheader: 'A personal message for {{guest_name}}',
+  headline: 'A message for you',
+  message: 'Hello {{guest_name}},\n\nWe wanted to share a message about {{event_name}}.\n\nAdd your own words here.',
+  buttonText: 'View event details',
+  footerText: 'Sent by the organiser of {{event_name}}.',
+  layout: 'CLASSIC',
+  accentColor: '#315c4a',
+  backgroundColor: '#f5f2eb',
+};
