@@ -18,7 +18,7 @@ Organisers need editable, attractive invitation, reminder and event-update email
 
 - One active version per event/purpose; old revisions are not separately editable, but individual queued deliveries retain copies of their versions.
 - Structured text is less flexible than a full drag-and-drop block builder, but safer, easier to audit, and more portable across email clients.
-- Dynamic event data is resolved at **send time**, but editor text/theme is frozen at **queue time**.
+- Dynamic guest and event values are resolved at **send time** from the invitation's pinned publication and the party's eligible sessions; editor text/theme is frozen at **queue time**.
 - Account verification and password recovery emails stay system-controlled for security.
 - Sending automation, guest subscriptions and unsubscribes arrive later.
 
