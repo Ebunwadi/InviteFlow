@@ -134,7 +134,7 @@ describe('guest notification opt-in / unsubscribe (PostgreSQL)', () => {
       where: { preferenceId: pref.id, kind: 'CONFIRM' },
     })).status).toBe('PREVIEWED');
 
-    await expect(service.confirm(confirmToken.slice(0, -1) + 'A'))
+    await expect(service.confirm(confirmToken.slice(0, -1) + '!'))
       .rejects.toThrow(NotFoundException);
     expect(await service.confirm(confirmToken)).toEqual({ confirmed: true });
     await expect(service.confirm(confirmToken)).rejects.toThrow(NotFoundException);
