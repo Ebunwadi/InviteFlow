@@ -9,6 +9,8 @@ import { EmailProvider } from '../delivery/email-provider';
 import { GuestNotificationsService } from './guest-notifications.service';
 import { GuestNotificationsWorker } from './guest-notifications.worker';
 import { notificationActionToken } from './notification-token';
+import { EmailTemplatesService } from '../email-templates/email-templates.service';
+import { defaultEmailTemplate } from '../email-templates/email-template-renderer';
 
 describe('guest notification opt-in / unsubscribe (PostgreSQL)', () => {
   const db = new PrismaService();
@@ -17,6 +19,7 @@ describe('guest notification opt-in / unsubscribe (PostgreSQL)', () => {
   const guests = new GuestsService(db, events);
   const rsvp = new RsvpService(db, events);
   const service = new GuestNotificationsService(db);
+  const emailTemplates = new EmailTemplatesService(db, events);
   const provider = new EmailProvider();
   const worker = new GuestNotificationsWorker(db, provider);
   const owners: string[] = [];
@@ -103,6 +106,14 @@ describe('guest notification opt-in / unsubscribe (PostgreSQL)', () => {
       token: invitation.token, email: 'ada@example.test',
       reminders: false, updates: false,
     })).rejects.toThrow(BadRequestException);
+    await emailTemplates.save(owner.id, event.id, 'GUEST_CONFIRMATION', {
+      ...defaultEmailTemplate('GUEST_CONFIRMATION'), expectedVersion: 0,
+      subject: 'Custom RSVP confirmation for {{event_name}}',
+    });
+    await emailTemplates.save(owner.id, event.id, 'GUEST_WELCOME', {
+      ...defaultEmailTemplate('GUEST_WELCOME'), expectedVersion: 0,
+      subject: 'Our special welcome for {{event_name}}',
+    });
     const request = {
       token: invitation.token, email: '  ADA@EXAMPLE.TEST  ',
       reminders: true, updates: false,
@@ -111,6 +122,16 @@ describe('guest notification opt-in / unsubscribe (PostgreSQL)', () => {
     const pref = await db.guestNotificationPreference.findUniqueOrThrow({
       where: { partyId: party.id },
     });
+    const confirmJob = await db.guestNotificationEmailJob.findFirstOrThrow({
+      where: { preferenceId: pref.id, kind: 'CONFIRM' },
+    });
+    expect(JSON.stringify(confirmJob.templateSnapshot)).toContain('Custom RSVP confirmation');
+    // Editing now cannot change the already queued email.
+    await emailTemplates.save(owner.id, event.id, 'GUEST_CONFIRMATION', {
+      ...defaultEmailTemplate('GUEST_CONFIRMATION'), expectedVersion: 1,
+      subject: 'Second confirmation for {{event_name}}',
+    });
+
     expect(pref.email).toBe('ada@example.test');
     expect(pref.status).toBe('PENDING');
     expect(pref.verifiedAt).toBeNull();
@@ -126,6 +147,9 @@ describe('guest notification opt-in / unsubscribe (PostgreSQL)', () => {
     expect(await worker.processNext()).toBe(true);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].to).toBe('ada@example.test');
+    expect(send.mock.calls[0][0].subject).toBe('Custom RSVP confirmation for Wedding & Celebration');
+    expect(send.mock.calls[0][0].text).toContain('48 hours');
+
     expect(send.mock.calls[0][0].text).toContain('/notifications/confirm#token=');
     expect(send.mock.calls[0][0].text).toContain('/notifications/unsubscribe#token=');
     expect(send.mock.calls[0][0].html).toContain('Ada &lt;Family&gt;');
@@ -148,12 +172,24 @@ describe('guest notification opt-in / unsubscribe (PostgreSQL)', () => {
     });
     expect(activePref.version).toBe(pref.version + 1);
     expect(activePref.verifiedAt).toBeTruthy();
+    const queuedWelcome = await db.guestNotificationEmailJob.findFirstOrThrow({
+      where: { preferenceId: pref.id, kind: 'WELCOME' },
+    });
+    expect(JSON.stringify(queuedWelcome.templateSnapshot)).toContain('Our special welcome');
+    await emailTemplates.save(owner.id, event.id, 'GUEST_WELCOME', {
+      ...defaultEmailTemplate('GUEST_WELCOME'), expectedVersion: 1,
+      subject: 'Later welcome for {{event_name}}',
+    });
+
 
     expect(await worker.processNext()).toBe(true);
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1][0].text).toContain('/invite/' + invitation.token);
     expect(send.mock.calls[1][0].text).toContain('/notifications/unsubscribe#token=');
     expect(send.mock.calls[1][0].text).toContain('Thank you for accepting');
+    expect(send.mock.calls[1][0].subject).toBe('Our special welcome for Wedding & Celebration');
+    expect(send.mock.calls[1][0].subject).not.toContain('Later welcome');
+
 
     // An identical active choice does not send duplicate mail.
     await service.subscribe({
