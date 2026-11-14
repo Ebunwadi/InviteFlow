@@ -143,3 +143,17 @@ real guest personal data or account recovery links into GitHub, logs or chat.
 SMTP ACCEPTED means Gmail accepted the message, not that it reached the inbox.
 An uncertain send remains REVIEW and is not automatically retried. For tests
 outside the laptop, use a genuine HTTPS staging deployment or tunnel.
+
+
+## Guest contact edit regression (Sprint 9 QA)
+
+When an organiser adds a recipient address to an already-responded party,
+the UI now PATCHes **only changed fields**. The server independently checks
+whether names/seats/eligible sessions *actually* changed (rather than trusting
+their presence in a PATCH request). Updating contact email, phone or label
+preserves the RSVP, stable guest IDs and the invitation's current valid link.
+Structural guest/seat/session changes after RSVP remain prohibited on this
+endpoint; use the separately audited RSVP correction flow for attendance.
+The Edit form explains this restriction. Real PostgreSQL regression tests cover
+contact-only edits, older full-form payloads, unchanged member IDs, invitation
+validity, ownership and RSVP protection.
