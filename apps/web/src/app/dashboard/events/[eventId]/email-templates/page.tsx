@@ -133,7 +133,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
       setTemplates(updated); setDraft(created); setPurpose(created.purpose);
       setDirty(false); setCreateOpen(false); setNewName('');
       setNotice('Created "' + created.name +
-        '" alongside the three built-in templates. You can now edit and preview it.');
+        '" alongside the built-in templates. You can now edit and preview it.');
       try { setPreview(await previewRequest(created)); }
       catch { setPreview(null); }
     } catch (cause: unknown) {
@@ -260,7 +260,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
   const archived = event.status === 'ARCHIVED';
   const selected = TEMPLATE_PURPOSES.find(item => item.key === purpose);
   const mayEdit = !archived && !busy;
-  // These have their own top-level cards, outside the three fixed workflows.
+  // Standalone custom designs remain top-level, outside fixed workflows.
   const additionalTemplates = templates.filter(item =>
     item.purpose === 'CUSTOM' || !item.isActive);
 
@@ -328,7 +328,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
         <Plus size={22} className="text-[#315c4a] mb-3"/>
         <strong className="block text-lg">New template</strong>
         <span className="block text-xs mt-2 text-[#728276]">
-          Create a separate email template alongside these three defaults.
+          Create a separate email template alongside the built-in workflows.
         </span>
       </button>
     </nav>
@@ -337,7 +337,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
       <h2 className="font-serif text-2xl">Create a standalone template</h2>
       <p className="text-sm text-[#718276] mt-2">
         Give it a name, then personalise its subject, message and appearance.
-        It will appear as its own card above, not under Invitation, Reminder or Event Update.
+        It will appear as its own card above, not nested under any built-in email type.
       </p>
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className="flex-1 min-w-48">
@@ -425,7 +425,9 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
             Blank lines create separate paragraphs. Variables are substituted before sending.
           </p>
           <div className="flex flex-wrap gap-2 mt-3">
-            {EMAIL_VARIABLES.map(variable =>
+            {EMAIL_VARIABLES.filter(v =>
+              v.variable !== '{{expires_in}}' || purpose === 'GUEST_CONFIRMATION'
+            ).map(variable =>
               <button key={variable.variable} type="button" disabled={!mayEdit}
                 title={variable.description}
                 className="rounded-full px-3 py-1.5 text-xs border border-[#d0ded2] hover:bg-[#f3f8f1]"

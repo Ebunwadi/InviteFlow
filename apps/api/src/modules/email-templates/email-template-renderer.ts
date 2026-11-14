@@ -1,6 +1,8 @@
 /** Sprint 10 email templates: user text never becomes executable HTML or CSS. */
 /** Built-in workflow categories are fixed; CUSTOM rows are independent cards. */
-export const BUILT_IN_EMAIL_TEMPLATE_PURPOSES = ['INVITATION', 'REMINDER', 'EVENT_UPDATE'] as const;
+export const BUILT_IN_EMAIL_TEMPLATE_PURPOSES = [
+  'INVITATION', 'REMINDER', 'EVENT_UPDATE', 'GUEST_CONFIRMATION', 'GUEST_WELCOME',
+] as const;
 export const EMAIL_TEMPLATE_PURPOSES = [...BUILT_IN_EMAIL_TEMPLATE_PURPOSES, 'CUSTOM'] as const;
 export type EmailTemplatePurpose = typeof EMAIL_TEMPLATE_PURPOSES[number];
 export const EMAIL_TEMPLATE_LAYOUTS = ['CLASSIC', 'MINIMAL', 'ELEGANT'] as const;
@@ -18,7 +20,7 @@ export type EmailTemplateContent = {
   backgroundColor: string;
 };
 export type EmailTemplateDraft = EmailTemplateContent & {
-  purpose: EmailTemplatePurpose;
+  purpose: EmailTemplatePurpose | 'VERIFY_EMAIL' | 'RESET_PASSWORD';
   version: number;
 };
 export type EmailTemplateContext = {
@@ -27,10 +29,15 @@ export type EmailTemplateContext = {
   event_date: string;
   venue_name: string;
   invitation_link: string;
+  // The CTA always uses a trusted server-derived URL. Optional names make
+  // verification/recovery/confirmation templates self-explanatory.
+  action_link?: string;
+  expires_in?: string;
 };
 
 export const EMAIL_TEMPLATE_VARIABLES = [
-  'guest_name', 'event_name', 'event_date', 'venue_name', 'invitation_link',
+  'guest_name', 'event_name', 'event_date', 'venue_name',
+  'invitation_link', 'action_link', 'expires_in',
 ] as const;
 
 const variableSet = new Set<string>(EMAIL_TEMPLATE_VARIABLES);
@@ -43,6 +50,24 @@ export function defaultEmailTemplate(purpose: EmailTemplatePurpose): EmailTempla
     layout: 'CLASSIC' as const,
     accentColor: '#315c4a',
     backgroundColor: '#f5f2eb',
+  };
+  if (purpose === 'GUEST_CONFIRMATION') return {
+    ...common,
+    subject: 'Confirm your updates for {{event_name}}',
+    preheader: 'Please confirm your email address before we send updates.',
+    headline: 'One quick confirmation',
+    message: 'Hello {{guest_name}},\n\nThank you for accepting our invitation to {{event_name}}. You requested email notifications. Please confirm this email address to activate your preferences.',
+    buttonText: 'Confirm my email preferences',
+    footerText: 'If you did not request emails, do not confirm. You can cancel this request below.',
+  };
+  if (purpose === 'GUEST_WELCOME') return {
+    ...common,
+    subject: 'Thanks for your RSVP — {{event_name}}',
+    preheader: 'Your email preferences are confirmed.',
+    headline: 'Thank you for saying yes!',
+    message: 'Hello {{guest_name}},\n\nThank you for accepting our invitation to {{event_name}}! Your email preferences are confirmed. You can update your RSVP before the deadline using your private link.',
+    buttonText: 'View or change my RSVP',
+    footerText: 'You can stop receiving optional updates at any time using the link below.',
   };
   if (purpose === 'REMINDER') return {
     ...common,
@@ -94,9 +119,12 @@ export function validateTemplateVariables(draft: EmailTemplateContent): string |
     const leftover = text.replace(/\{\{[^{}]*\}\}/g, '');
     if (leftover.includes('{{') || leftover.includes('}}')) return 'Incomplete email variable';
   }
-  if (draft.subject.includes('{{invitation_link}}') ||
-      draft.preheader.includes('{{invitation_link}}')) {
-    return 'Private invitation links cannot appear in the email subject or preheader';
+  // Match both {{action_link}} and {{ action_link }}. Whitespace cannot be
+  // used to hide bearer credentials in subject lines or inbox snippets.
+  if (/\{\{\s*(?:invitation_link|action_link)\s*\}\}/.test(
+    draft.subject + '\n' + draft.preheader,
+  )) {
+    return 'Private action links cannot appear in the email subject or preheader';
   }
   if (!EMAIL_TEMPLATE_LAYOUTS.includes(draft.layout) ||
       !isHex(draft.accentColor) || !isHex(draft.backgroundColor)) {
@@ -119,7 +147,7 @@ function normaliseHeading(text: string): string {
 
 /** Frozen, JSON-serialisable editable values, NOT tokens or contact PII. */
 export function snapshotEmailTemplate(
-  purpose: EmailTemplatePurpose, version: number, content: EmailTemplateContent,
+  purpose: EmailTemplateDraft['purpose'], version: number, content: EmailTemplateContent,
 ): EmailTemplateDraft {
   return {
     purpose, version,
@@ -136,7 +164,7 @@ export function templateFromSnapshot(snapshot: unknown): EmailTemplateDraft {
     throw new Error('INVALID_EMAIL_TEMPLATE_SNAPSHOT');
   }
   const x = snapshot as Record<string, unknown>;
-  if (!EMAIL_TEMPLATE_PURPOSES.includes(x.purpose as EmailTemplatePurpose) ||
+  if (![...EMAIL_TEMPLATE_PURPOSES, 'VERIFY_EMAIL', 'RESET_PASSWORD'].includes(x.purpose as EmailTemplatePurpose) ||
       !Number.isInteger(x.version) || Number(x.version) < 0) {
     throw new Error('INVALID_EMAIL_TEMPLATE_SNAPSHOT');
   }
@@ -159,13 +187,18 @@ export function renderEventEmail(
 ): { subject: string; text: string; html: string } {
   const error = validateTemplateVariables(template);
   if (error) throw new Error(error);
+  // Resolve the trusted CTA alias for all workflows. An editable
+  // {{action_link}} must not become empty for an ordinary invitation.
+  const bindings = {
+    ...values, action_link: values.action_link || values.invitation_link,
+  };
   // We encode *after* interpolation so guest/event text cannot inject tags.
-  const subject = normaliseHeading(interpolate(template.subject, values)).slice(0, 200);
-  const preheader = escapeHtml(interpolate(template.preheader, values));
-  const headline = escapeHtml(interpolate(template.headline, values));
-  const label = escapeHtml(interpolate(template.buttonText, values));
-  const footer = escapeHtml(interpolate(template.footerText, values));
-  const body = interpolate(template.message, values);
+  const subject = normaliseHeading(interpolate(template.subject, bindings)).slice(0, 200);
+  const preheader = escapeHtml(interpolate(template.preheader, bindings));
+  const headline = escapeHtml(interpolate(template.headline, bindings));
+  const label = escapeHtml(interpolate(template.buttonText, bindings));
+  const footer = escapeHtml(interpolate(template.footerText, bindings));
+  const body = interpolate(template.message, bindings);
   const paragraphs = body.split(/\n\s*\n/g).map(p =>
     '<p style="margin:0 0 16px;line-height:1.65">' +
     escapeHtml(p).replace(/\r?\n/g, '<br>') + '</p>').join('');
@@ -174,7 +207,7 @@ export function renderEventEmail(
   const serif = template.layout === 'ELEGANT' ? 'Georgia,serif' : 'Arial,sans-serif';
   const contentPadding = template.layout === 'MINIMAL' ? '26px' : '38px';
   const borderRadius = template.layout === 'MINIMAL' ? '0px' : '14px';
-  const url = escapeHtml(values.invitation_link);
+  const url = escapeHtml(bindings.action_link);
   // Email-safe table layout, inline CSS, and a fixed CTA URL. No user HTML.
   const html = [
     '<!doctype html><html lang="en"><head><meta charset="utf-8">',
@@ -199,10 +232,10 @@ export function renderEventEmail(
     footer, '</p></td></tr></table></body></html>',
   ].join('');
   const text = [
-    interpolate(template.headline, values),
+    interpolate(template.headline, bindings),
     body,
-    interpolate(template.buttonText, values) + ': ' + values.invitation_link,
-    interpolate(template.footerText, values),
+    interpolate(template.buttonText, bindings) + ': ' + bindings.action_link,
+    interpolate(template.footerText, bindings),
     'InviteFlow',
   ].join('\n\n');
   return { subject, text, html };

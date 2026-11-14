@@ -4,6 +4,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { AccountEmailService } from './account-email.service';
 import { AccountEmailWorker } from './account-email.worker';
+import { AccountEmailTemplatesService } from './account-email-templates.service';
+import { defaultAccountTemplate } from './account-email.template';
 import { actionToken } from './account-token';
 import { EmailProvider, EmailProviderError } from '../delivery/email-provider';
 
@@ -13,6 +15,7 @@ describe('Account recovery and verification (PostgreSQL)', () => {
   const auth = new AuthService(db, emails);
   const provider = new EmailProvider();
   const worker = new AccountEmailWorker(db, provider);
+  const templates = new AccountEmailTemplatesService(db);
   const owners: string[] = [];
   const old = {
     secret: process.env.ACCOUNT_ACTION_SECRET,
@@ -101,6 +104,62 @@ describe('Account recovery and verification (PostgreSQL)', () => {
     });
     await expect(auth.resetPassword(resetToken, 'a-third-password-789'))
       .rejects.toThrow(BadRequestException);
+  });
+
+  it('uses account-owned editable recovery emails and a frozen queued version', async () => {
+    const email = 'custom-recovery-' + randomUUID() + '@example.test';
+    const owner = await auth.register({
+      email, displayName: '<Account Owner>', password: 'before-password-123',
+    });
+    owners.push(owner.user.id);
+    await worker.processNext(); // Drain initial registration verification job.
+    const existing = await templates.list(owner.user.id);
+    expect(existing.find(t => t.purpose === 'RESET_PASSWORD')).toMatchObject({
+      version: 0, isCustom: false,
+    });
+    const v1 = await templates.save(owner.user.id, 'RESET_PASSWORD', {
+      ...defaultAccountTemplate('RESET_PASSWORD'), expectedVersion: 0,
+      subject: 'Custom recovery for {{guest_name}}',
+      footerText: 'Custom organiser footer.',
+    });
+    expect(v1.version).toBe(1);
+    const preview = await templates.preview(owner.user.id, 'RESET_PASSWORD', {
+      ...defaultAccountTemplate('RESET_PASSWORD'), expectedVersion: 1,
+      subject: 'Custom recovery for {{guest_name}}',
+      footerText: 'Custom organiser footer.',
+    });
+    expect(preview.previewOnly).toBe(true);
+    expect(preview.html).toContain('Security notice:');
+    expect(preview.html).toContain('&lt;Account Owner&gt;');
+    expect(preview.html).not.toContain('<Account Owner>');
+    await auth.requestPasswordReset(email);
+    const token = await db.accountActionToken.findFirstOrThrow({
+      where: { userId: owner.user.id, purpose: 'RESET_PASSWORD' },
+    });
+    const job = await db.accountEmailJob.findUniqueOrThrow({
+      where: { tokenId: token.id },
+    });
+    expect(JSON.stringify(job.templateSnapshot)).toContain('Custom recovery');
+    expect(JSON.stringify(job.templateSnapshot)).not.toContain('token=');
+    const v2 = await templates.save(owner.user.id, 'RESET_PASSWORD', {
+      ...defaultAccountTemplate('RESET_PASSWORD'), expectedVersion: 1,
+      subject: 'Changed later for {{guest_name}}',
+      footerText: 'Custom organiser footer.',
+    });
+    expect(v2.version).toBe(2);
+    const spy = jest.spyOn(provider, 'send');
+    expect(await worker.processNext()).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].subject).toBe('Custom recovery for <Account Owner>');
+    expect(spy.mock.calls[0][0].text).toContain('Custom organiser footer.');
+    expect(spy.mock.calls[0][0].text).toContain('Security notice:');
+    expect(spy.mock.calls[0][0].html).toContain('/reset-password#token=');
+    expect(spy.mock.calls[0][0].subject).not.toContain('Changed later');
+    await templates.reset(owner.user.id, 'RESET_PASSWORD');
+    expect((await templates.list(owner.user.id)).find(t => t.purpose === 'RESET_PASSWORD'))
+      .toMatchObject({ version: 0, isCustom: false });
+    // All updates and deletion use the logged-in user's ID.
+    expect((await templates.list(randomUUID())).some(t => t.isCustom)).toBe(false);
   });
 
   it('never retries an ambiguous account-email provider response', async () => {
