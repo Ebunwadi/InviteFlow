@@ -14,6 +14,22 @@ Organisers need editable, attractive invitation, reminder and event-update email
 - Save each active template with monotonically increasing version, checking expectedVersion in a SERIALIZABLE PostgreSQL transaction.
 - Freeze the selected invitation template into each EmailDelivery queue row. Preserve the old legacy renderer only for pre-migration deliveries with null snapshots. Edit/preview of reminder/update templates is allowed now, while sending those purposes is deliberately deferred.
 
+## Template library extension
+
+A later Sprint 10 change replaces the single-saved-design-per-purpose
+restriction with multiple named saved designs per event/purpose and
+a single active design. The database uses a partial unique index on
+(eventId, purpose) where isActive=true. Activations and deletions are
+transactional; deleting an active template promotes the newest alternative
+or falls back to a virtual built-in default. Previously queued emails
+retain their snapshot, including when a design is deleted.
+
+The delivery UI uses short **authenticated status polling** instead of
+server push for now, avoiding long-lived proxy connections and enabling
+accurate near-real-time worker transitions in the browser. The poll runs
+every 2 seconds while pending, 15 seconds when idle, and pauses when
+the browser tab is hidden. This may later be upgraded to SSE if needed.
+
 ## Trade-offs
 
 - One active version per event/purpose; old revisions are not separately editable, but individual queued deliveries retain copies of their versions.
