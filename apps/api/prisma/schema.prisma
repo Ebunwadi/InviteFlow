@@ -19,6 +19,7 @@ model User {
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   sessions        Session[]
   events          Event[]
+  accountActions  AccountActionToken[]
 
   @@map("users")
 }
@@ -339,4 +340,49 @@ model EmailDelivery {
   @@index([status, nextAttemptAt])
   @@index([partyId, createdAt])
   @@map("email_deliveries")
+}
+
+
+// One-time account links. Only SHA-256 of the signed bearer token is persisted.
+enum AccountActionPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model AccountActionToken {
+  id         String               @id @default(uuid())
+  userId     String               @map("user_id")
+  recipient  String               @db.VarChar(320)
+  purpose    AccountActionPurpose
+  nonce      String               @db.VarChar(43)
+  tokenHash  String               @unique @map("token_hash") @db.Char(64)
+  expiresAt  DateTime             @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime?            @map("consumed_at") @db.Timestamptz(6)
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailJob   AccountEmailJob?
+
+  @@index([userId, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("account_action_tokens")
+}
+
+// Durable account-message queue; never stores the raw reset or verification link.
+model AccountEmailJob {
+  id            String              @id @default(uuid())
+  tokenId       String              @unique @map("token_id")
+  recipient     String              @db.VarChar(320)
+  status        EmailDeliveryStatus @default(QUEUED)
+  attempts      Int                 @default(0)
+  nextAttemptAt DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil    DateTime?           @map("lease_until") @db.Timestamptz(6)
+  providerId    String?             @map("provider_id") @db.VarChar(120)
+  errorCode     String?             @map("error_code") @db.VarChar(120)
+  acceptedAt    DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  token         AccountActionToken  @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@map("account_email_jobs")
 }
