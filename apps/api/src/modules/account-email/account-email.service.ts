@@ -45,7 +45,9 @@ export class AccountEmailService {
       });
       if (recent) return;
       const pending = await tx.accountEmailJob.findFirst({
-        where: { token: { userId, purpose },
+        // An expired or consumed account link cannot be reused; do not
+        // block recovery indefinitely for a stale uncertain provider result.
+        where: { token: { userId, purpose, expiresAt: { gt: now }, consumedAt: null },
           status: { in: ['QUEUED', 'PROCESSING', 'REVIEW'] } },
         select: { id: true },
       });
