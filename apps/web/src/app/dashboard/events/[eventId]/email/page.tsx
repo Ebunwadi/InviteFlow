@@ -112,6 +112,12 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
       {!settings.workerEnabled && <p className="text-sm text-amber-800 flex items-start gap-2">
         <ShieldAlert size={16}/> Email worker is disabled. Queued invitations will remain pending until the worker is enabled.
       </p>}
+      <p className="text-sm">
+        <Link className="font-semibold underline text-[#315c4a]"
+          href={`/dashboard/events/${eventId}/email-templates`}>
+          Design your invitation email in the Email Template Studio
+        </Link>
+      </p>
       <p className="text-sm text-[#718276]">
         Each email is queued only when you click Send. An email marked <strong>Accepted</strong>
         has been accepted by the provider; that does not guarantee arrival in the recipient&apos;s inbox.
