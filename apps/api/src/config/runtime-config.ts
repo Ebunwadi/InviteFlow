@@ -76,8 +76,8 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
   if (mode === 'resend' && (!env.RESEND_API_KEY || !env.EMAIL_FROM)) {
     throw new Error('Real email sending requires RESEND_API_KEY and EMAIL_FROM');
   }
-  if (mode === 'gmail' && (!/^[a-z0-9.+_-]+@gmail\\.com$/i.test(env.GMAIL_SMTP_USER ?? '') ||
-      (env.GMAIL_SMTP_APP_PASSWORD ?? '').replace(/\\s+/g, '').length < 16)) {
+  if (mode === 'gmail' && (!/^[a-z0-9.+_-]+@gmail\.com$/i.test(env.GMAIL_SMTP_USER ?? '') ||
+      (env.GMAIL_SMTP_APP_PASSWORD ?? '').replace(/\s+/g, '').length < 16)) {
     throw new Error('Gmail SMTP requires GMAIL_SMTP_USER and GMAIL_SMTP_APP_PASSWORD');
   }
 }
