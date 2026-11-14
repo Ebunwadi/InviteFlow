@@ -120,9 +120,9 @@ export class EmailProvider {
       throw new EmailProviderError(400, 'GMAIL_ONLY_ALLOWED_FOR_TESTING');
     }
     const user = process.env.GMAIL_SMTP_USER?.trim().toLowerCase();
-    const password = process.env.GMAIL_SMTP_APP_PASSWORD?.replace(/\\s+/g, '');
+    const password = process.env.GMAIL_SMTP_APP_PASSWORD?.replace(/\s+/g, '');
     // Lock the sender to the authenticated Gmail address. No From spoofing.
-    if (!user || !/^[a-z0-9.+_-]+@gmail\\.com$/.test(user) ||
+    if (!user || !/^[a-z0-9.+_-]+@gmail\.com$/.test(user) ||
         !password || password.length < 16) {
       throw new EmailProviderError(400, 'GMAIL_SMTP_NOT_CONFIGURED');
     }
