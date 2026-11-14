@@ -37,6 +37,12 @@ describe('Sprint 10 structured email templates', () => {
       ...original, preheader: '{{invitation_link}}',
     })).toMatch(/cannot appear/);
     expect(validateTemplateVariables({
+      ...original, preheader: '{{ action_link }}',
+    })).toMatch(/cannot appear/);
+    expect(validateTemplateVariables({
+      ...original, subject: '{{ invitation_link }}',
+    })).toMatch(/cannot appear/);
+    expect(validateTemplateVariables({
       ...original, accentColor: 'red;url(http://unsafe.test)',
     })).toMatch(/HEX/);
   });

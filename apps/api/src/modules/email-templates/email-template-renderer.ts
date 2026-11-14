@@ -119,8 +119,11 @@ export function validateTemplateVariables(draft: EmailTemplateContent): string |
     const leftover = text.replace(/\{\{[^{}]*\}\}/g, '');
     if (leftover.includes('{{') || leftover.includes('}}')) return 'Incomplete email variable';
   }
-  if (['{{invitation_link}}', '{{action_link}}'].some(credential =>
-      draft.subject.includes(credential) || draft.preheader.includes(credential))) {
+  // Match both {{action_link}} and {{ action_link }}. Whitespace cannot be
+  // used to hide bearer credentials in subject lines or inbox snippets.
+  if (/\{\{\s*(?:invitation_link|action_link)\s*\}\}/.test(
+    draft.subject + '\n' + draft.preheader,
+  )) {
     return 'Private action links cannot appear in the email subject or preheader';
   }
   if (!EMAIL_TEMPLATE_LAYOUTS.includes(draft.layout) ||
