@@ -6,7 +6,7 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–8 merged; Sprint 9 account recovery is in
+**Project status:** Sprints 1–9 merged; Sprint 10 email templates are in
 development on a feature branch. This repository is **not certified for public launch**. See
 the remaining launch gates below.
 
@@ -14,6 +14,7 @@ the remaining launch gates below.
 
 - Organiser registration, login, and sliding HttpOnly server-side sessions.
 - Sprint 9 adds email verification, secure password recovery and account-email queueing.
+- Sprint 10 adds event-specific email templates with safe variables, curated layouts, previews and versioned guest invitation emails.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
 - Guest-party lists, allocated named seats, plus-ones and CSV import.
@@ -70,6 +71,19 @@ requires provider credentials and a public HTTPS origin. Sprint 9 supports
 are accessed on the same laptop. See `docs/SPRINT-09-WALKTHROUGH.md`.
 Gmail mode is disabled in production.
 
+Sprint 10 shows three built-in email types (Invitation, Reminder, Event Update)
+and permits creating **independent custom email templates** as extra top-level
+cards beside them, not nested beneath a preset. Organisers can rename, edit,
+preview and delete their custom templates. Ad-hoc custom email sending is not
+yet enabled. Existing workflow-linked alternative designs can still be activated;
+new invitation emails use the active Invitation design. The delivery page automatically refreshes email
+status every two seconds while pending.
+
+Sprint 10: click **Email templates** in an event to edit and preview invitation,
+reminder and event-update emails. Saved Invitation designs are used for newly
+queued guest invitations. Reminder and update sending is not yet implemented.
+See `docs/SPRINT-10-WALKTHROUGH.md`.
+
 ## Common commands
 
 ```bash
@@ -121,6 +135,7 @@ See:
   images and a separate one-shot migration service.
 - `docs/SPRINT-07-WALKTHROUGH.md`: safe email preview and Resend setup.
 - `docs/SPRINT-09-WALKTHROUGH.md`: account verification and password recovery.
+- `docs/SPRINT-10-WALKTHROUGH.md`: per-event email template editing, safe variables, previews and delivery.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml
