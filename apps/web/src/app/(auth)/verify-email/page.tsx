@@ -1,18 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 
 export default function VerifyEmailPage() {
   const [token, setToken] = useState('');
+  const initialToken = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const credential = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
+    if (initialToken.current === null) {
+      initialToken.current = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
+    }
+    const credential = initialToken.current;
     window.history.replaceState(null, '', '/verify-email');
     let active = true;
     queueMicrotask(() => { if (active) { setToken(credential); setLoaded(true); } });
