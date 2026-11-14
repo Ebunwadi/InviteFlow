@@ -22,6 +22,7 @@ model User {
   accountActions  AccountActionToken[]
 
   @@map("users")
+  accountEmailTemplates AccountEmailTemplate[]
 }
 
 /// An opaque, revocable login session. The raw cookie token is never stored.
@@ -386,6 +387,8 @@ model AccountEmailJob {
   createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
   token         AccountActionToken  @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  // Snapshot of the design chosen when the request was queued.
+  templateSnapshot Json? @map("template_snapshot")
 
   @@index([status, nextAttemptAt])
   @@map("account_email_jobs")
@@ -395,6 +398,8 @@ enum EmailTemplatePurpose {
   INVITATION
   REMINDER
   EVENT_UPDATE
+  GUEST_CONFIRMATION
+  GUEST_WELCOME
   CUSTOM
 }
 
@@ -491,8 +496,36 @@ model GuestNotificationEmailJob {
   createdAt          DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
   preference         GuestNotificationPreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+  templateSnapshot   Json? @map("template_snapshot")
 
   @@unique([preferenceId, preferenceVersion, kind])
   @@index([status, nextAttemptAt])
   @@map("guest_notification_email_jobs")
+}
+
+
+/// Two account-scoped security emails, editable by their own organiser.
+/// A verification email for a newly registered account uses built-in defaults
+/// until that account has been customised; optional text can never remove
+/// the system-inserted signed CTA or expiry/safety disclosures.
+model AccountEmailTemplate {
+  id              String               @id @default(uuid())
+  userId          String               @map("user_id")
+  purpose         AccountActionPurpose
+  version         Int                  @default(1)
+  subject         String               @db.VarChar(200)
+  preheader       String               @db.VarChar(200)
+  headline        String               @db.VarChar(160)
+  message         String               @db.VarChar(2500)
+  buttonText      String               @map("button_text") @db.VarChar(80)
+  footerText      String               @map("footer_text") @db.VarChar(500)
+  layout          EmailTemplateLayout  @default(CLASSIC)
+  accentColor     String               @map("accent_color") @db.Char(7)
+  backgroundColor String               @map("background_color") @db.Char(7)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, purpose])
+  @@map("account_email_templates")
 }
