@@ -209,6 +209,15 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
     expect(await hooks.isSuppressed('+447700900222', 'SMS')).toBe(false);
     // START clears the block, but deliberately does not re-enable SMS consent.
     expect((await service.status(invitation.token)).sms).toBe(false);
+    expect(await hooks.inbound({
+      AccountSid: accountSid, From: 'whatsapp:+447700900222',
+      To: 'whatsapp:+447700900998', Body: 'STOP',
+      OptOutType: 'STOP',
+    })).toMatchObject({ processed: true, action: 'STOP' });
+    expect(await hooks.isSuppressed('+447700900222', 'WHATSAPP')).toBe(true);
+    expect(await service.status(invitation.token)).toMatchObject({
+      status: 'UNSUBSCRIBED', sms: false, whatsapp: false,
+    });
     const outsider = await db.user.create({ data: {
       email: 's16-stranger-' + tag + '@example.test',
       displayName: 'Outsider', passwordHash: 'fixture',
