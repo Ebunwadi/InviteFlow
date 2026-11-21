@@ -1,7 +1,8 @@
 /** Sprint 10 email templates: user text never becomes executable HTML or CSS. */
 /** Built-in workflow categories are fixed; CUSTOM rows are independent cards. */
 export const BUILT_IN_EMAIL_TEMPLATE_PURPOSES = [
-  'INVITATION', 'REMINDER', 'EVENT_UPDATE', 'GUEST_CONFIRMATION', 'GUEST_WELCOME',
+  'INVITATION', 'REMINDER', 'EVENT_UPDATE', 'GUEST_CONFIRMATION',
+  'GUEST_WELCOME', 'TEAM_INVITATION',
 ] as const;
 export const EMAIL_TEMPLATE_PURPOSES = [...BUILT_IN_EMAIL_TEMPLATE_PURPOSES, 'CUSTOM'] as const;
 export type EmailTemplatePurpose = typeof EMAIL_TEMPLATE_PURPOSES[number];
@@ -50,6 +51,15 @@ export function defaultEmailTemplate(purpose: EmailTemplatePurpose): EmailTempla
     layout: 'CLASSIC' as const,
     accentColor: '#315c4a',
     backgroundColor: '#f5f2eb',
+  };
+  if (purpose === 'TEAM_INVITATION') return {
+    ...common,
+    subject: 'Join the team for {{event_name}}',
+    preheader: 'You have been invited to help organise {{event_name}}.',
+    headline: 'You are invited to the event team',
+    message: 'Hello!\n\nYou have been invited to help with {{event_name}} on InviteFlow. Open this private link to accept your role. If you do not have an account, you will be asked to choose your name and password.',
+    buttonText: 'Accept my invitation',
+    footerText: 'This private invitation expires in {{expires_in}}. Ignore this message if you were not expecting it.',
   };
   if (purpose === 'GUEST_CONFIRMATION') return {
     ...common,

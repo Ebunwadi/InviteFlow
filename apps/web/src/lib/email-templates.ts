@@ -1,4 +1,4 @@
-export type EmailTemplatePurpose = 'INVITATION' | 'REMINDER' | 'EVENT_UPDATE' | 'GUEST_CONFIRMATION' | 'GUEST_WELCOME' | 'CUSTOM';
+export type EmailTemplatePurpose = 'INVITATION' | 'REMINDER' | 'EVENT_UPDATE' | 'GUEST_CONFIRMATION' | 'GUEST_WELCOME' | 'TEAM_INVITATION' | 'CUSTOM';
 export type EmailTemplateLayout = 'CLASSIC' | 'MINIMAL' | 'ELEGANT';
 
 export type EmailTemplateData = {
@@ -54,6 +54,11 @@ export const TEMPLATE_PURPOSES: Array<{
   {
     key: 'GUEST_WELCOME', name: 'Guest welcome',
     description: 'Sent after confirming notification preferences',
+    activeNow: true,
+  },
+  {
+    key: 'TEAM_INVITATION', name: 'Team member invitation',
+    description: 'Sent when an organiser invites a co-organiser or supervisor',
     activeNow: true,
   },
 ];

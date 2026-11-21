@@ -52,7 +52,10 @@ export class AuthService {
   async login(dto: LoginDto): Promise<{ user: PublicUser; token: string }> {
     const user = await this.prisma.user.findUnique({ where: { email: normaliseEmail(dto.email) } });
     // Same error for unknown user and incorrect password prevents account enumeration.
-    if (!user || !(await argon2.verify(user.passwordHash, dto.password))) {
+    // Provisioned team invites have a deliberately unusable password hash.
+    // Never call argon2.verify on those accounts until setup completes.
+    if (!user || user.inviteSetupPending ||
+        !(await argon2.verify(user.passwordHash, dto.password))) {
       throw new UnauthorizedException('Invalid email or password');
     }
     return this.issueSession(user);
@@ -65,7 +68,8 @@ export class AuthService {
       include: { user: true },
     });
     const now = Date.now();
-    if (!session || session.revokedAt || session.expiresAt.getTime() <= now ||
+    if (!session || session.user.inviteSetupPending || session.revokedAt ||
+        session.expiresAt.getTime() <= now ||
         session.createdAt.getTime() + sessionAbsoluteMaxAge() <= now) return null;
     return this.toPublicUser(session.user);
   }
@@ -109,12 +113,14 @@ export class AuthService {
   /** Always return the same public response, including for unknown addresses. */
   async requestPasswordReset(email: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email: normaliseEmail(email) } });
-    if (user) await this.accountEmails.request(user.id, user.email, 'RESET_PASSWORD');
+    if (user && !user.inviteSetupPending) {
+      await this.accountEmails.request(user.id, user.email, 'RESET_PASSWORD');
+    }
   }
 
   async resendVerification(userId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (user && !user.emailVerifiedAt) {
+    if (user && !user.inviteSetupPending && !user.emailVerifiedAt) {
       await this.accountEmails.request(user.id, user.email, 'VERIFY_EMAIL');
     }
   }
