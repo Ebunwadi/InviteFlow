@@ -25,6 +25,7 @@ const DEFAULT_NAMES: Record<Exclude<EmailTemplatePurpose, 'CUSTOM'>, string> = {
   GUEST_CONFIRMATION: 'Built-in guest confirmation',
   GUEST_WELCOME: 'Built-in guest welcome',
   TEAM_INVITATION: 'Built-in team invitation',
+  CHECK_IN_PASS: 'Built-in check-in pass',
 };
 
 /**

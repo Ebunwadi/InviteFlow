@@ -2,7 +2,7 @@
 /** Built-in workflow categories are fixed; CUSTOM rows are independent cards. */
 export const BUILT_IN_EMAIL_TEMPLATE_PURPOSES = [
   'INVITATION', 'REMINDER', 'EVENT_UPDATE', 'GUEST_CONFIRMATION',
-  'GUEST_WELCOME', 'TEAM_INVITATION',
+  'GUEST_WELCOME', 'TEAM_INVITATION', 'CHECK_IN_PASS',
 ] as const;
 export const EMAIL_TEMPLATE_PURPOSES = [...BUILT_IN_EMAIL_TEMPLATE_PURPOSES, 'CUSTOM'] as const;
 export type EmailTemplatePurpose = typeof EMAIL_TEMPLATE_PURPOSES[number];
@@ -51,6 +51,15 @@ export function defaultEmailTemplate(purpose: EmailTemplatePurpose): EmailTempla
     layout: 'CLASSIC' as const,
     accentColor: '#315c4a',
     backgroundColor: '#f5f2eb',
+  };
+  if (purpose === 'CHECK_IN_PASS') return {
+    ...common,
+    subject: 'Your entry pass for {{event_name}}',
+    preheader: 'Your QR and backup code are ready for {{event_name}}.',
+    headline: 'Your entry pass is ready',
+    message: 'Hello {{guest_name}},\n\nWe look forward to seeing you at {{event_name}} on {{event_date}}.\n\nPlease bring your QR code and backup code to {{venue_name}}. At the entrance, our team will check in each person who has arrived.',
+    buttonText: 'View my entry pass',
+    footerText: 'Keep your pass and special code private. They are valid for this event session only.',
   };
   if (purpose === 'TEAM_INVITATION') return {
     ...common,

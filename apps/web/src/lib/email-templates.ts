@@ -1,4 +1,4 @@
-export type EmailTemplatePurpose = 'INVITATION' | 'REMINDER' | 'EVENT_UPDATE' | 'GUEST_CONFIRMATION' | 'GUEST_WELCOME' | 'TEAM_INVITATION' | 'CUSTOM';
+export type EmailTemplatePurpose = 'INVITATION' | 'REMINDER' | 'EVENT_UPDATE' | 'GUEST_CONFIRMATION' | 'GUEST_WELCOME' | 'TEAM_INVITATION' | 'CHECK_IN_PASS' | 'CUSTOM';
 export type EmailTemplateLayout = 'CLASSIC' | 'MINIMAL' | 'ELEGANT';
 
 export type EmailTemplateData = {
@@ -59,6 +59,11 @@ export const TEMPLATE_PURPOSES: Array<{
   {
     key: 'TEAM_INVITATION', name: 'Team member invitation',
     description: 'Sent when an organiser invites a co-organiser or supervisor',
+    activeNow: true,
+  },
+  {
+    key: 'CHECK_IN_PASS', name: 'Guest QR entry pass',
+    description: 'Automatically emailed 48 hours before each accepted session to verified reminder subscribers',
     activeNow: true,
   },
 ];
