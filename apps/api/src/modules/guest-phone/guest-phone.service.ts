@@ -51,6 +51,7 @@ export class GuestPhoneService {
     // Do not return a stored phone number in a bearer-link API response.
     return {
       available: this.phone.enabled(),
+      channels: this.phone.channels(),
       status: row?.status ?? 'NONE',
       sms: row?.status === 'ACTIVE' && row.smsEnabled || false,
       whatsapp: row?.status === 'ACTIVE' && row.whatsappEnabled || false,
@@ -63,6 +64,10 @@ export class GuestPhoneService {
     if (!this.phone.enabled()) throw new ServiceUnavailableException('Phone notifications not configured');
     if (!dto.sms && !dto.whatsapp) {
       throw new BadRequestException('Choose SMS, WhatsApp, or both');
+    }
+    const channels = this.phone.channels();
+    if ((dto.sms && !channels.sms) || (dto.whatsapp && !channels.whatsapp)) {
+      throw new ServiceUnavailableException('Selected phone channel is not configured');
     }
     const phone = dto.phone.trim();
     if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
