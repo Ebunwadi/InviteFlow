@@ -172,7 +172,6 @@ See:
 - `docs/SPRINT-11-WALKTHROUGH.md`: verified guest consent, welcome email and unsubscribe.
 - `docs/SPRINT-12-WALKTHROUGH.md`: team invitations, event RBAC and supervisor roster.
 - `docs/SPRINT-13-WALKTHROUGH.md`: QR gate passes, fallback codes and individual check-in.
-- `docs/SPRINT-14-WALKTHROUGH.md`: scheduled 48-hour QR email, consent and Gmail QA.
 - `docs/SPRINT-14-WALKTHROUGH.md`: automatic 48-hour QR emails, opt-in and Gmail QA.
 
 Production environment values must be stored **outside Git**. Run
