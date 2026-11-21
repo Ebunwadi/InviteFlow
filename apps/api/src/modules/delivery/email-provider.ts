@@ -58,6 +58,10 @@ export function invitationEmail(title: string, party: string, link: string) {
   return { subject, text, html };
 }
 
+export type EmailInlineAttachment = {
+  filename: string; content: Buffer; contentType: 'image/png'; cid: string;
+};
+
 @Injectable()
 export class EmailProvider {
   /**
@@ -67,6 +71,7 @@ export class EmailProvider {
    */
   async send(args: {
     idempotencyKey: string; to: string; subject: string; text: string; html: string;
+    attachments?: EmailInlineAttachment[];
   }): Promise<{ outcome: 'PREVIEWED' | 'ACCEPTED'; providerId: string | null }> {
     if (deliveryMode() === 'preview') {
       return { outcome: 'PREVIEWED', providerId: null };
@@ -91,6 +96,14 @@ export class EmailProvider {
         body: JSON.stringify({
           from, to: [args.to], subject: args.subject,
           text: args.text, html: args.html,
+          ...(args.attachments?.length ? {
+            attachments: args.attachments.map(item => ({
+              filename: item.filename,
+              content: item.content.toString('base64'),
+              content_type: item.contentType,
+              content_id: item.cid,
+            })),
+          } : {}),
         }),
         signal: AbortSignal.timeout(12_000),
       });
@@ -120,6 +133,7 @@ export class EmailProvider {
    */
   private async sendGmail(args: {
     to: string; subject: string; text: string; html: string;
+    attachments?: EmailInlineAttachment[];
   }): Promise<{ outcome: 'ACCEPTED'; providerId: string | null }> {
     if (process.env.NODE_ENV === 'production') {
       throw new EmailProviderError(400, 'GMAIL_ONLY_ALLOWED_FOR_TESTING');
@@ -142,6 +156,10 @@ export class EmailProvider {
       const response = await smtp.sendMail({
         from: { name: 'InviteFlow', address: user },
         to: args.to, subject: args.subject, text: args.text, html: args.html,
+        attachments: args.attachments?.map(item => ({
+          filename: item.filename, content: item.content, contentType: item.contentType,
+          cid: item.cid, contentDisposition: 'inline' as const,
+        })),
       });
       if (!response.accepted.includes(args.to)) {
         throw new EmailProviderError(422, 'SMTP_RECIPIENT_REJECTED');
