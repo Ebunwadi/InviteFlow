@@ -110,9 +110,9 @@ export class EmailTemplatesService {
     });
     // Map, then flatten: default (virtual) and persisted rows have different
     // ID types, so flatMap's single inferred element type would be too narrow.
-    // Always display exactly three built-in workflow cards. Additional saved
-    // designs and truly independent CUSTOM templates are returned alongside
-    // them, rather than appearing as sub-items nested under a category.
+    // Display each currently supported built-in email workflow alongside
+    // independent CUSTOM designs. Saved alternatives stay separate, never
+    // nested under the old three initial purpose cards.
     const primary = BUILT_IN_EMAIL_TEMPLATE_PURPOSES.map(purpose => {
       const active = rows.find(row => row.purpose === purpose && row.isActive);
       return active ? this.row(active) : {
