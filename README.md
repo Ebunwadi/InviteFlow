@@ -14,7 +14,7 @@ the remaining launch gates below.
 - Organiser registration, login, and sliding HttpOnly server-side sessions.
 - Sprint 9 adds email verification, secure password recovery and account-email queueing.
 - Sprint 10 adds event-specific email templates with safe variables, curated layouts, previews and versioned guest invitation emails.
-- Sprint 11 adds verified guest reminders/updates opt-in and self-service unsubscribe; actual reminder scheduling follows later.
+- Sprint 11 adds verified guest reminders/updates opt-in and self-service unsubscribe; Sprint 15 adds scheduled delivery.
 - Sprint 12 adds email-first co-organiser and supervisor roles with secure onboarding and revocation.
 - Sprint 13 adds guest QR/special-code passes, role-scoped scanning, individual entry and audited corrections.
 - Sprint 14 adds verified, opted-in scheduled 48-hour QR entry pass emails containing a real PNG and backup special code.
@@ -87,7 +87,7 @@ status every two seconds while pending.
 
 Sprint 10: click **Email templates** in an event to edit and preview invitation,
 reminder and event-update emails. Saved Invitation designs are used for newly
-queued guest invitations. Reminder and update sending is implemented on the Sprint 15 feature branch.
+queued guest invitations. Reminder and update sending is implemented in Sprint 15.
 See `docs/SPRINT-10-WALKTHROUGH.md`.
 
 Sprint 11: attending guests can optionally enter an email address for reminders
