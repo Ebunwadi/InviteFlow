@@ -189,7 +189,8 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
       .toEqual({ processed: false }); // Terminal failure must not regress.
 
     expect(await hooks.inbound({
-      AccountSid: accountSid, From: '+447700900222',
+      AccountSid: accountSid, MessageSid: 'SM' + 'd'.repeat(32),
+      From: '+447700900222',
       To: '+447700900999', Body: 'STOP',
       OptOutType: 'STOP',
     })).toMatchObject({ processed: true, action: 'STOP' });
@@ -202,15 +203,23 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
       sms: true, whatsapp: true,
     })).rejects.toThrow(); // STOP cannot be bypassed by an invitation.
     expect(await hooks.inbound({
-      AccountSid: accountSid, From: '+447700900222',
+      AccountSid: accountSid, MessageSid: 'SM' + 'e'.repeat(32),
+      From: '+447700900222',
       To: '+447700900999', Body: 'START',
       OptOutType: 'START',
     })).toMatchObject({ processed: true, action: 'START' });
     expect(await hooks.isSuppressed('+447700900222', 'SMS')).toBe(false);
+    expect(await hooks.inbound({
+      AccountSid: accountSid, MessageSid: 'SM' + 'd'.repeat(32),
+      From: '+447700900222', To: '+447700900999',
+      Body: 'STOP', OptOutType: 'STOP',
+    })).toEqual({ processed: false }); // Old STOP retry after START is ignored.
+    expect(await hooks.isSuppressed('+447700900222', 'SMS')).toBe(false);
     // START clears the block, but deliberately does not re-enable SMS consent.
     expect((await service.status(invitation.token)).sms).toBe(false);
     expect(await hooks.inbound({
-      AccountSid: accountSid, From: 'whatsapp:+447700900222',
+      AccountSid: accountSid, MessageSid: 'SM' + 'f'.repeat(32),
+      From: 'whatsapp:+447700900222',
       To: 'whatsapp:+447700900998', Body: 'STOP',
       OptOutType: 'STOP',
     })).toMatchObject({ processed: true, action: 'STOP' });
