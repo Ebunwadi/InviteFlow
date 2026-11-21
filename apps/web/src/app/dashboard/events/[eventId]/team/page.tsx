@@ -92,14 +92,14 @@ function TeamManagement({ eventId }: { eventId: string }) {
     {access?.canInviteSupervisor && <section className="panel p-6 sm:p-8 mt-8">
       <h2 className="font-serif text-2xl">Invite a team member</h2>
       <p className="text-sm text-[#728276] mt-2">
-        Enter anyone's email address, even if they have never used InviteFlow.
-        We'll reserve their account and email a private invitation. New users
+        Enter anyone&apos;s email address, even if they have never used InviteFlow.
+        We&apos;ll reserve their account and email a private invitation. New users
         choose their name and password when accepting. The link expires in
         seven days, and nobody gets access before accepting.
       </p>
       <form onSubmit={invite} className="mt-5 flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-56">
-          <label className="label" htmlFor="team-email">Person's email address</label>
+          <label className="label" htmlFor="team-email">Person&apos;s email address</label>
           <input className="input" id="team-email" type="email" required
             maxLength={320} autoComplete="off" value={email}
             onChange={e => setEmail(e.target.value)} placeholder="teammate@example.com"/>
@@ -121,7 +121,7 @@ function TeamManagement({ eventId }: { eventId: string }) {
           Invitation email queued for {created.email}
         </p>
         <p className="mt-2 text-xs text-[#718276]">
-          The email worker sends the invitation using your event's
+          The email worker sends the invitation using your event&apos;s
           Team member invitation template. Provider acceptance does not
           guarantee inbox delivery.
         </p>
