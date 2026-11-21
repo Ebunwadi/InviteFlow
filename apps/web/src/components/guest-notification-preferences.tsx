@@ -121,7 +121,7 @@ export function GuestNotificationPreferences({ token, rsvpStatus }: {
         <p className="text-xs leading-5 text-[#718176]">
           No notifications will be sent without confirming your email address.
           You can unsubscribe at any time using a link in our emails.
-          Actual scheduled reminders will be enabled in a future release.
+          Your organiser can send scheduled reminders and event updates using these preferences.
         </p>
         <button type="submit" className="btn-primary" disabled={busy || (!reminders && !updates)}>
           {busy ? 'Requesting confirmation…' : 'Request email confirmation'}
