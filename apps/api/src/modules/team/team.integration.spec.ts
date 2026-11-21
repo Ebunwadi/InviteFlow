@@ -3,6 +3,8 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import { GuestsService } from '../guests/guests.service';
+import { EmailTemplatesService } from '../email-templates/email-templates.service';
+import { defaultEmailTemplate } from '../email-templates/email-template-renderer';
 import { TeamAccessService } from './team-access.service';
 import { TeamService } from './team.service';
 
@@ -187,6 +189,12 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
     const event = await events.create(owner.id, {
       title: 'Our happy celebration', type: 'WEDDING', timezone: 'Europe/London',
     });
+    const eventTemplates = new EmailTemplatesService(db, events);
+    await eventTemplates.save(owner.id, event.id, 'TEAM_INVITATION', {
+      ...defaultEmailTemplate('TEAM_INVITATION'),
+      expectedVersion: 0,
+      subject: 'Custom team invite — {{event_name}}',
+    });
     const newEmail = 'brand-new-' + tag + '@example.test';
     expect(await db.user.findUnique({ where: { email: newEmail } })).toBeNull();
     const pending = await team.invite(owner.id, event.id, {
@@ -219,6 +227,14 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
     });
     expect(job.status).toBe('QUEUED');
     expect(JSON.stringify(job.templateSnapshot)).toContain('TEAM_INVITATION');
+    expect(JSON.stringify(job.templateSnapshot)).toContain('Custom team invite');
+    // Pending email content is immutable even if the organiser edits the
+    // design while this queue item is waiting to be delivered.
+    await eventTemplates.save(owner.id, event.id, 'TEAM_INVITATION', {
+      ...defaultEmailTemplate('TEAM_INVITATION'),
+      expectedVersion: 1,
+      subject: 'Changed later — {{event_name}}',
+    });
     expect(JSON.stringify(job)).not.toContain(raw);
     const provider = new (await import('../delivery/email-provider')).EmailProvider();
     const worker = new (await import('./team-invitation.worker')).TeamInvitationWorker(db, provider);
@@ -235,6 +251,8 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
       }
       const addressed = spy.mock.calls.filter(([email]) => email.to === newEmail);
       expect(addressed).toHaveLength(1);
+      expect(addressed[0][0].subject).toBe('Custom team invite — Our happy celebration');
+      expect(addressed[0][0].subject).not.toContain('Changed later');
       expect(addressed[0][0].text).toContain('/team/accept#token=');
       expect(addressed[0][0].text).toContain('choose a name and password');
       expect((await db.teamInvitationEmailJob.findUniqueOrThrow({
