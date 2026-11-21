@@ -50,6 +50,8 @@ export class PhonePassWorker implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true, sessionId: true, channel: true, status: true,
         acceptedAt: true, errorCode: true,
+        deliveryState: true, deliveryUpdatedAt: true,
+        deliveryErrorCode: true,
         recipient: true, party: { select: { label: true } },
       },
       orderBy: { createdAt: 'desc' }, take: 200,
@@ -58,6 +60,8 @@ export class PhonePassWorker implements OnModuleInit, OnModuleDestroy {
       id: row.id, sessionId: row.sessionId, channel: row.channel,
       recipient: row.recipient, partyLabel: row.party.label,
       status: row.status, acceptedAt: row.acceptedAt, errorCode: row.errorCode,
+      deliveryState: row.deliveryState, deliveryUpdatedAt: row.deliveryUpdatedAt,
+      deliveryErrorCode: row.deliveryErrorCode,
     }));
   }
 
@@ -112,6 +116,15 @@ export class PhonePassWorker implements OnModuleInit, OnModuleDestroy {
             const pref = party.phonePreference, invite = party.invitation;
             if (!pref || !pref.verifiedAt || pref.status !== 'ACTIVE' ||
                 !invite || invite.revokedAt) continue;
+            const suppressed = await this.db.phoneChannelSuppression.findMany({
+              where: { phone: pref.phone, clearedAt: null },
+              select: { channel: true },
+            });
+            const blocked = new Set(suppressed.map(row => row.channel));
+            const channels: Array<'SMS' | 'WHATSAPP'> = [];
+            if (pref.smsEnabled && !blocked.has('SMS')) channels.push('SMS');
+            if (pref.whatsappEnabled && !blocked.has('WHATSAPP')) channels.push('WHATSAPP');
+            if (!channels.length) continue;
             try {
               queued += await this.db.$transaction(async tx => {
                 const proposed = makeCheckInPass();
@@ -136,9 +149,6 @@ export class PhonePassWorker implements OnModuleInit, OnModuleDestroy {
                     },
                   });
                 }
-                const channels: Array<'SMS' | 'WHATSAPP'> = [];
-                if (pref.smsEnabled) channels.push('SMS');
-                if (pref.whatsappEnabled) channels.push('WHATSAPP');
                 const jobs = await tx.phonePassDeliveryJob.createMany({
                   data: channels.map(channel => ({
                     partyId: party.id, sessionId: session.id, passId: pass.id,
@@ -233,10 +243,16 @@ export class PhonePassWorker implements OnModuleInit, OnModuleDestroy {
     });
     if (!job || job.status !== 'PROCESSING') return;
     const pref = job.preference, invite = job.party.invitation;
+    // Provider STOP suppression is global across events and must be checked
+    // immediately before sending, even for already-queued messages.
+    const suppressed = await this.db.phoneChannelSuppression.findFirst({
+      where: { phone: job.recipient, channel: job.channel, clearedAt: null },
+      select: { id: true },
+    });
     const validChannel = job.channel === 'SMS'
       ? pref.smsEnabled : pref.whatsappEnabled;
     const now = new Date();
-    const invalid = !this.provider.enabled() ||
+    const invalid = !this.provider.enabled() || !!suppressed ||
       !invite || invite.revokedAt ||
       invite.tokenHash !== job.invitationHash ||
       job.pass.invitationHash !== job.invitationHash ||
@@ -290,6 +306,8 @@ export class PhonePassWorker implements OnModuleInit, OnModuleDestroy {
         data: {
           status: 'ACCEPTED', providerId: sent.providerId,
           acceptedAt: new Date(), leaseUntil: null, errorCode: null,
+          deliveryState: 'ACCEPTED', deliveryUpdatedAt: new Date(),
+          deliveryErrorCode: null,
         },
       });
     } catch (error) {
