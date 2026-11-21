@@ -87,6 +87,7 @@ model Event {
   guestParties  GuestParty[]
   emailTemplates EventEmailTemplate[]
   teamMembers EventTeamMember[]
+  guestCampaigns GuestCampaign[]
 
   @@index([ownerId, updatedAt])
   @@map("events")
@@ -109,6 +110,7 @@ model EventSession {
   rsvpAttendance RsvpSessionAttendance[]
   checkInPasses CheckInPass[]
   checkInDeliveryJobs CheckInDeliveryJob[]
+  guestCampaigns GuestCampaign[]
   checkIns CheckInRecord[]
 
   @@index([eventId, startsAt])
@@ -186,6 +188,7 @@ model GuestParty {
   notificationPreference GuestNotificationPreference?
   checkInPasses CheckInPass[]
   checkInDeliveryJobs CheckInDeliveryJob[]
+  campaignJobs GuestCampaignJob[]
 
   @@index([eventId, createdAt])
   @@map("guest_parties")
@@ -489,6 +492,7 @@ model GuestNotificationPreference {
   party                    GuestParty                @relation(fields: [partyId], references: [id], onDelete: Cascade)
   emailJobs                GuestNotificationEmailJob[]
   checkInDeliveryJobs      CheckInDeliveryJob[]
+  campaignJobs             GuestCampaignJob[]
 
   @@index([status, verifiedAt])
   @@map("guest_notification_preferences")
@@ -711,4 +715,66 @@ model CheckInDeliveryJob {
   @@index([status, nextAttemptAt])
   @@index([sessionId, status])
   @@map("check_in_delivery_jobs")
+}
+
+
+/// Purpose-bound, version-frozen guest email campaign.
+enum GuestCampaignKind {
+  REMINDER
+  EVENT_UPDATE
+}
+
+enum GuestCampaignStatus {
+  SCHEDULED
+  QUEUED
+  CANCELLED
+}
+
+model GuestCampaign {
+  id             String              @id @default(uuid())
+  eventId        String              @map("event_id")
+  sessionId      String              @map("session_id")
+  createdById    String              @map("created_by_id")
+  title          String              @db.VarChar(120)
+  kind           GuestCampaignKind
+  status         GuestCampaignStatus @default(SCHEDULED)
+  sendAt         DateTime            @map("send_at") @db.Timestamptz(6)
+  sessionStartsAt DateTime           @map("session_starts_at") @db.Timestamptz(6)
+  templateSnapshot Json             @map("template_snapshot")
+  queuedAt       DateTime?           @map("queued_at") @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  event          Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  session        EventSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  jobs           GuestCampaignJob[]
+
+  @@index([status, sendAt])
+  @@index([eventId, createdAt])
+  @@map("guest_campaigns")
+}
+
+model GuestCampaignJob {
+  id                 String              @id @default(uuid())
+  campaignId         String              @map("campaign_id")
+  partyId            String              @map("party_id")
+  preferenceId       String              @map("preference_id")
+  preferenceVersion  Int                 @map("preference_version")
+  invitationHash     String              @map("invitation_hash") @db.Char(64)
+  recipient          String              @db.VarChar(320)
+  status             EmailDeliveryStatus @default(QUEUED)
+  attempts           Int                 @default(0)
+  nextAttemptAt      DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil         DateTime?           @map("lease_until") @db.Timestamptz(6)
+  providerId         String?             @map("provider_id") @db.VarChar(120)
+  errorCode          String?             @map("error_code") @db.VarChar(120)
+  acceptedAt         DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  campaign           GuestCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  party              GuestParty          @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  preference         GuestNotificationPreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, partyId])
+  @@index([status, nextAttemptAt])
+  @@map("guest_campaign_jobs")
 }
