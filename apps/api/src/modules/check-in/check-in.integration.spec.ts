@@ -1,7 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import {
-  ConflictException, NotFoundException,
-} from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import { DesignsService } from '../design/designs.service';
