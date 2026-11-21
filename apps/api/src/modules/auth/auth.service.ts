@@ -34,6 +34,32 @@ export class AuthService {
     try {
       // Creating the user and its verification email intent must be atomic.
       const user = await this.prisma.$transaction(async tx => {
+        const pending = await tx.user.findUnique({
+          where: { email }, select: { id: true, inviteSetupPending: true },
+        });
+        if (pending?.inviteSetupPending) {
+          // An expired/ignored team invitation must never permanently prevent
+          // its email owner from creating an ordinary InviteFlow account.
+          // This claim does NOT activate a team role: regular email
+          // verification is still required before accepting an invite.
+          const claimed = await tx.user.updateMany({
+            where: { id: pending.id, inviteSetupPending: true },
+            data: {
+              displayName: dto.displayName.trim(), passwordHash,
+              inviteSetupPending: false, emailVerifiedAt: null,
+            },
+          });
+          if (!claimed.count) {
+            throw new ConflictException('An account with this email already exists');
+          }
+          const existing = await tx.user.findUniqueOrThrow({
+            where: { id: pending.id },
+          });
+          await this.accountEmails.createInTransaction(
+            tx, existing.id, existing.email, 'VERIFY_EMAIL',
+          );
+          return existing;
+        }
         const created = await tx.user.create({
           data: { email, displayName: dto.displayName.trim(), passwordHash },
         });
