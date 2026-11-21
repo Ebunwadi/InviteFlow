@@ -25,7 +25,8 @@ describe('real QR PNG, suitable for CID email delivery', () => {
     expect(png.readUInt32BE(20)).toBe(side);
     // PNG chunks are standard CRC-protected and the RGB raster is inflated
     // to check the actual pixels, not just whether a signature was written.
-    let position = 8, compressed: Buffer[] = [];
+    let position = 8;
+    const compressed: Buffer[] = [];
     while (position < png.length) {
       const length = png.readUInt32BE(position);
       const kind = png.toString('ascii', position + 4, position + 8);
