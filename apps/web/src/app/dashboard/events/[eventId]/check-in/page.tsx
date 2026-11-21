@@ -73,6 +73,24 @@ function GateCheckIn({ eventId }: { eventId: string }) {
     return () => { live = false; };
   }, [eventId]);
 
+  // Email delivery follows the existing real-time-style status pattern:
+  // quick refresh while queued/processing, quieter checks afterwards.
+  useEffect(() => {
+    if (!access?.canManage) return;
+    const unsettled = deliveries.some(row =>
+      row.status === 'QUEUED' || row.status === 'PROCESSING',
+    );
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void api<CheckInDelivery[]>(
+        '/events/' + eventId + '/check-in/deliveries',
+      ).then(setDeliveries).catch(() => {
+        // Retain last known status if a background request fails.
+      });
+    }, unsettled ? 2500 : 15000);
+    return () => clearInterval(timer);
+  }, [access?.canManage, deliveries, eventId]);
+
   function stopCamera() {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
