@@ -218,6 +218,44 @@ describe('Sprint 14 automatic 48h check-in emails (PostgreSQL)', () => {
     expect(await db.checkInDeliveryJob.count({
       where: { partyId: other.id },
     })).toBe(0);
+
+    // A scheduled tick drains a bounded batch rather than leaving every
+    // additional wedding guest waiting another 30 seconds.
+    const moreParties: string[] = [];
+    for (const [index, name] of ['Bianca Ada', 'Chidi Emeka'].entries()) {
+      const extraParty = await guests.create(owner.id, event.id, {
+        label: name, guestNames: [name], allowedSeats: 1,
+        sessionIds: [near.id],
+      });
+      moreParties.push(extraParty.id);
+      const extraInvite = await guests.issue(owner.id, event.id, extraParty.id);
+      await rsvp.submit({
+        token: extraInvite.token, submissionId: randomUUID(),
+        expectedRevision: 0, status: 'ATTENDING',
+        attendees: [{
+          guestId: extraParty.guests[0].id, name,
+          sessionIds: [near.id],
+        }],
+      });
+      const extraCredential = createNotificationCredential();
+      await db.guestNotificationPreference.create({ data: {
+        id: extraCredential.id, nonce: extraCredential.nonce,
+        partyId: extraParty.id, email: `batch-${index}-${tag}@example.test`,
+        verificationTokenHash: extraCredential.verificationTokenHash,
+        unsubscribeTokenHash: extraCredential.unsubscribeTokenHash,
+        verifyExpiresAt: new Date(Date.now() + 86400000),
+        verifiedAt: new Date(), status: 'ACTIVE',
+        remindersEnabled: true, updatesEnabled: false,
+      } });
+    }
+    expect(await worker.scheduleDue()).toBe(2);
+    expect(await worker.processBatch(2)).toBe(2);
+    const batchJobs = await db.checkInDeliveryJob.findMany({
+      where: { partyId: { in: moreParties } },
+      select: { status: true },
+    });
+    expect(batchJobs).toHaveLength(2);
+    expect(batchJobs.every(job => job.status === 'PREVIEWED')).toBe(true);
   });
 
   it('cancels pending mail after consent withdrawal or invitation revocation', async () => {
