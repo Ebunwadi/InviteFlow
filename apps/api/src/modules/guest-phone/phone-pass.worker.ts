@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { TeamAccessService } from '../team/team-access.service';
@@ -6,6 +6,7 @@ import { invitationToken, hashInvitationToken } from '../guests/invitation-token
 import { publicInvitationUrl } from '../delivery/email-provider';
 import { makeCheckInPass } from '../check-in/check-in-token';
 import { PhoneProvider, PhoneProviderError } from './phone-provider';
+import { TwilioPhoneWebhooksService } from './twilio-webhooks.service';
 
 const WINDOW_MS = 48 * 60 * 60_000;
 const LEASE_MS = 90_000;
@@ -28,6 +29,8 @@ export class PhonePassWorker implements OnModuleInit, OnModuleDestroy {
     private readonly db: PrismaService,
     private readonly provider: PhoneProvider,
     private readonly access: TeamAccessService,
+    // Optional for isolated worker tests that construct the class directly.
+    @Optional() private readonly hooks?: TwilioPhoneWebhooksService,
   ) {}
 
   onModuleInit() {
@@ -311,6 +314,10 @@ export class PhonePassWorker implements OnModuleInit, OnModuleDestroy {
         },
       });
     } catch (error) {
+      if (error instanceof PhoneProviderError &&
+          error.message === 'TWILIO_RECIPIENT_OPTED_OUT') {
+        await this.hooks?.suppress(job.recipient, job.channel);
+      }
       const status = error instanceof PhoneProviderError ? error.httpStatus : null;
       // A timeout, 429, 5xx or connection reset may happen after Twilio
       // accepted a send. Do not automatically resend a private pass.
