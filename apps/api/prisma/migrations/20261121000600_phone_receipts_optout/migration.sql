@@ -24,3 +24,13 @@ CREATE UNIQUE INDEX "phone_channel_suppressions_phone_channel_key"
   ON "phone_channel_suppressions"("phone", "channel");
 CREATE INDEX "phone_channel_suppressions_channel_cleared_at_idx"
   ON "phone_channel_suppressions"("channel", "cleared_at");
+
+
+-- Commit every inbound STOP/START event SID atomically with its effect.
+CREATE TABLE "twilio_inbound_events" (
+  "message_sid" VARCHAR(34) NOT NULL,
+  "channel" "PhonePassChannel" NOT NULL,
+  "command" VARCHAR(5) NOT NULL,
+  "processed_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "twilio_inbound_events_pkey" PRIMARY KEY ("message_sid")
+);
