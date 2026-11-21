@@ -51,7 +51,7 @@ function TeamManagement({ eventId }: { eventId: string }) {
       });
       setCreated(invited); setEmail('');
       await load();
-      setNotice('Invitation created. Copy and share the private link with the intended account owner.');
+      setNotice('Invitation created. An email has been queued for the invited address. Delivery acceptance will appear in the team list.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Invitation failed');
     } finally { setBusy(false); }
@@ -92,14 +92,14 @@ function TeamManagement({ eventId }: { eventId: string }) {
     {access?.canInviteSupervisor && <section className="panel p-6 sm:p-8 mt-8">
       <h2 className="font-serif text-2xl">Invite a team member</h2>
       <p className="text-sm text-[#728276] mt-2">
-        Invite a person who already has a verified InviteFlow account.
-        You can privately share the link using email or a direct message.
-        The invitation expires after seven days and only the named
-        account can accept it.
+        Enter anyone's email address, even if they have never used InviteFlow.
+        We'll reserve their account and email a private invitation. New users
+        choose their name and password when accepting. The link expires in
+        seven days, and nobody gets access before accepting.
       </p>
       <form onSubmit={invite} className="mt-5 flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-56">
-          <label className="label" htmlFor="team-email">Account email</label>
+          <label className="label" htmlFor="team-email">Person's email address</label>
           <input className="input" id="team-email" type="email" required
             maxLength={320} autoComplete="off" value={email}
             onChange={e => setEmail(e.target.value)} placeholder="teammate@example.com"/>
@@ -113,24 +113,30 @@ function TeamManagement({ eventId }: { eventId: string }) {
           </select>
         </div>
         <button type="submit" className="btn-primary" disabled={busy}>
-          <UserPlus size={16}/>{busy ? 'Inviting…' : 'Create invitation'}
+          <UserPlus size={16}/>{busy ? 'Inviting…' : 'Send invitation email'}
         </button>
       </form>
       {created && <div className="mt-6 p-4 rounded-lg border border-[#bbd1bf]">
         <p className="text-sm font-semibold">
-          Private {teamRoleLabel(created.role)} link for {created.email}
+          Invitation email queued for {created.email}
         </p>
         <p className="mt-2 text-xs text-[#718276]">
-          This private link is displayed once. Copy it now; do not share it publicly.
-          To reissue a lost or expired link, invite the same registered email again.
+          The email worker sends the invitation using your event's
+          Team member invitation template. Provider acceptance does not
+          guarantee inbox delivery.
         </p>
-        <input className="input mt-3" readOnly value={created.invitationUrl}
-          aria-label="Private team invitation link" onFocus={e => e.target.select()}/>
-        <button type="button" className="btn-secondary mt-3"
-          onClick={() => void navigator.clipboard.writeText(created.invitationUrl).then(
-            () => setNotice('Private invitation link copied.'),
-            () => setError('Copy unavailable. Select and copy the link above.'),
-          )}><Clipboard size={16}/> Copy invitation link</button>
+        {created.previewInvitationUrl && <>
+          <p className="mt-3 text-sm font-semibold">
+            Preview-only: no real email is sent in PREVIEW mode.
+          </p>
+          <input className="input mt-2" readOnly value={created.previewInvitationUrl}
+            aria-label="Preview invitation link" onFocus={e => e.target.select()}/>
+          <button type="button" className="btn-secondary mt-3"
+            onClick={() => void navigator.clipboard.writeText(created.previewInvitationUrl!).then(
+              () => setNotice('Preview invitation link copied.'),
+              () => setError('Copy unavailable. Select the link above.'),
+            )}><Clipboard size={16}/> Copy preview link</button>
+        </>}
       </div>}
     </section>}
 
@@ -150,9 +156,11 @@ function TeamManagement({ eventId }: { eventId: string }) {
               <span className="block text-xs text-[#718276] mt-1">{member.email}</span>
               <span className="block text-sm mt-2">
                 {teamRoleLabel(member.role)} · {member.status.toLowerCase()}
+                {member.needsSetup && ' · awaiting account setup'}
               </span>
               {member.status === 'PENDING' && <span className="block text-xs text-[#718276] mt-1">
                 Expires {new Date(member.expiresAt).toLocaleDateString('en-GB')}
+                {member.emailStatus && ' · Email: ' + member.emailStatus.toLowerCase()}
               </span>}
             </div>
             {member.status !== 'REVOKED' &&

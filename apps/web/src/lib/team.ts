@@ -13,6 +13,8 @@ export interface TeamMember {
   status: 'PENDING' | 'ACTIVE' | 'REVOKED';
   displayName: string;
   email: string;
+  needsSetup: boolean;
+  emailStatus: string | null;
   invitedAt: string;
   expiresAt: string;
   acceptedAt: string | null;
@@ -23,7 +25,8 @@ export interface TeamInvitation {
   email: string;
   role: TeamMemberRole;
   status: 'PENDING';
-  invitationUrl: string;
+  emailStatus: 'QUEUED';
+  previewInvitationUrl?: string;
 }
 export interface TeamRosterParty {
   id: string;
