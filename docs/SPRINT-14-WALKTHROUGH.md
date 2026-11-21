@@ -28,7 +28,7 @@ automatic distribution. The same guest can unsubscribe before dispatch,
 which causes the queued email to be cancelled.
 
 **Schedule:** A worker tick runs every 30 seconds when
-`EMAIL_WORKER_ENABLED=true`. It catches up after a restart if the
+`EMAIL_WORKER_ENABLED=true`. Each tick drains up to 10 queued emails, rather\nthan sending one every 30 seconds; it catches up after a restart if the
 session has not started. No new mail is sent after session start.
 The database unique constraint (partyId,sessionId) prevents double
 scheduling even when many workers run. Resend and Gmail use the same
