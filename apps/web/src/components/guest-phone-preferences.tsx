@@ -147,7 +147,9 @@ export function GuestPhonePreferences({ token, rsvpStatus }: {
         <p className="text-xs leading-5 text-[#718176]">
           We will send an SMS verification code even if you select WhatsApp only.
           Your number will not receive private passes until verified. You can opt
-          out at any time on this page. Message and data rates may apply.
+          out at any time on this page or reply STOP to your sender.
+          A later START does not restore notifications automatically; you must opt in again.
+          Message and data rates may apply.
         </p>
         <button type="submit" className="btn-primary"
           disabled={busy || (!sms && !whatsapp)}>
