@@ -73,6 +73,55 @@ describe('AuthService', () => {
     expect(prisma.session.create).not.toHaveBeenCalled();
   });
 
+  it('never signs in a provisional team invite before the recipient chooses a password', async () => {
+    const db = {
+      user: { findUnique: jest.fn().mockResolvedValue({
+        ...user, passwordHash: '!invite-only:random-placeholder',
+        inviteSetupPending: true,
+      }) },
+      session: { create: jest.fn() },
+    } as unknown as PrismaService;
+    await expect(new AuthService(db, {} as never).login({
+      email: user.email, password: 'any-password',
+    })).rejects.toThrow(UnauthorizedException);
+    expect(db.session.create).not.toHaveBeenCalled();
+  });
+
+  it('lets a provisional invitee register normally without activating their team role', async () => {
+    const pending = { ...user, passwordHash: '!invite-only:safely-unusable',
+      inviteSetupPending: true };
+    const tx = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: user.id, inviteSetupPending: true,
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          ...pending, inviteSetupPending: false,
+          displayName: 'Real Name', passwordHash: '$argon2id$placeholder',
+        }),
+        create: jest.fn(),
+      },
+    };
+    const db = {
+      $transaction: jest.fn(async (fn: (database: typeof tx) => unknown) => fn(tx)),
+      session: { create: jest.fn().mockResolvedValue({}) },
+    } as unknown as PrismaService;
+    const send = jest.fn();
+    const svc = new AuthService(db, { createInTransaction: send } as never);
+    const result = await svc.register({
+      email: user.email, displayName: 'Real Name', password: 'real-password-123',
+    });
+    expect(result.user.displayName).toBe('Real Name');
+    expect(tx.user.create).not.toHaveBeenCalled();
+    expect(tx.user.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: user.id, inviteSetupPending: true },
+      data: expect.objectContaining({ inviteSetupPending: false,
+        emailVerifiedAt: null }),
+    }));
+    expect(send).toHaveBeenCalledWith(tx, user.id, user.email, 'VERIFY_EMAIL');
+  });
+
   it('creates a revocable persisted session after valid login', async () => {
     const hashedPassword = await argon2.hash('correct-password-123');
     const prisma = {
