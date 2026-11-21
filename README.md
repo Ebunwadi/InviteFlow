@@ -6,8 +6,7 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–13 merged; Sprint 14 automatic QR emails are in
-development on a feature branch. This repository is **not certified for public launch**. See
+**Project status:** Sprints 1–14 merged. Sprint 15 reminder/update campaigns are in review. This repository is **not certified for public launch**. See
 the remaining launch gates below.
 
 ## Features
@@ -19,6 +18,7 @@ the remaining launch gates below.
 - Sprint 12 adds email-first co-organiser and supervisor roles with secure onboarding and revocation.
 - Sprint 13 adds guest QR/special-code passes, role-scoped scanning, individual entry and audited corrections.
 - Sprint 14 adds verified, opted-in scheduled 48-hour QR entry pass emails containing a real PNG and backup special code.
+- Sprint 15 adds organiser-scheduled reminder and event-update campaigns, consent-checked delivery, cancellations and live status.
 - **Every outgoing email type is configurable:** guest confirmation/welcome in the event studio; verification/reset in the account email studio. To prevent automatic email-link scanners from consuming tokens, confirmation requires a deliberate button click after opening the email link.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
@@ -86,7 +86,7 @@ status every two seconds while pending.
 
 Sprint 10: click **Email templates** in an event to edit and preview invitation,
 reminder and event-update emails. Saved Invitation designs are used for newly
-queued guest invitations. Reminder and update sending is not yet implemented.
+queued guest invitations. Reminder and update sending is implemented on the Sprint 15 feature branch.
 See `docs/SPRINT-10-WALKTHROUGH.md`.
 
 Sprint 11: attending guests can optionally enter an email address for reminders
@@ -173,6 +173,7 @@ See:
 - `docs/SPRINT-12-WALKTHROUGH.md`: team invitations, event RBAC and supervisor roster.
 - `docs/SPRINT-13-WALKTHROUGH.md`: QR gate passes, fallback codes and individual check-in.
 - `docs/SPRINT-14-WALKTHROUGH.md`: automatic 48-hour QR emails, opt-in and Gmail QA.
+- `docs/SPRINT-15-WALKTHROUGH.md`: scheduled reminder/update campaigns, consent and QA.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml

@@ -113,6 +113,7 @@ function EventWorkspace({ eventId }: { eventId: string }) {
         <Link href={`/dashboard/events/${eventId}/roster`} className="btn-secondary">Guest roster</Link>
         <Link href={`/dashboard/events/${eventId}/check-in`} className="btn-secondary">Gate check-in</Link>
         <Link href={`/dashboard/events/${eventId}/analytics`} className="btn-secondary">Analytics &amp; exports</Link>
+        <Link href={`/dashboard/events/${eventId}/notifications`} className="btn-secondary">Guest notifications</Link>
         <Link href={`/dashboard/events/${eventId}/email-templates`} className="btn-secondary">
           Email templates
         </Link>
@@ -127,7 +128,7 @@ function EventWorkspace({ eventId }: { eventId: string }) {
     {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
     {notice && <p role="status" className="mt-5 rounded-lg bg-green-50 p-4 text-green-900">{notice}</p>}
     {editingEvent && isEditable && <div className="mt-7"><EventForm key={event.id} initial={event} saving={busy} onSave={updateEvent}/></div>}
-    {event.status === 'PUBLISHED' && <div className="panel p-5 mt-6 text-sm text-[#667b6d]">Published event details can be edited. Every change is recorded; republish the invitation design to update the latest invitation version. Guest notifications arrive in a later sprint.</div>}
+    {event.status === 'PUBLISHED' && <div className="panel p-5 mt-6 text-sm text-[#667b6d]">Published event details can be edited. Every change is recorded; republish the invitation design to update the latest invitation version. Use Guest notifications to schedule reminders and event updates for guests who opted in.</div>}
     {event.status === 'ARCHIVED' && <div className="panel p-5 mt-6 text-sm text-[#667b6d]">This event is archived and read-only. You can restore it to Published to make changes. Invitation versions and event history are preserved.</div>}
     <section className="mt-12">
       <div className="flex items-center justify-between gap-4 flex-wrap"><h2 className="font-serif text-3xl">Ceremonies and sessions</h2>{isEditable && !showNewSession && !editingSession && <button className="btn-secondary" onClick={()=>setShowNewSession(true)} type="button">+ Add session</button>}</div>
