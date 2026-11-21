@@ -64,6 +64,19 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
       }
       await db.user.deleteMany({ where: { id: { in: owners } } });
     }
+    // Provider-wide suppression and inbound receipt SIDs are independent of
+    // event cascade deletion. Clean fixtures so local repeated test runs
+    // cannot inherit a previous run's STOP or replay marker.
+    await db.phoneChannelSuppression.deleteMany({
+      where: { phone: '+447700900222' },
+    });
+    await db.twilioInboundEvent.deleteMany({
+      where: { messageSid: { in: [
+        'SM' + 'd'.repeat(32),
+        'SM' + 'e'.repeat(32),
+        'SM' + 'f'.repeat(32),
+      ] } },
+    });
     await db.$disconnect();
     for (const [key, value] of [
       ['INVITATION_LINK_SECRET', previous.invite],
