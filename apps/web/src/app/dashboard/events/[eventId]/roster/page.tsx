@@ -33,7 +33,7 @@ function Roster({ eventId }: { eventId: string }) {
     <Link href="/dashboard" className="inline-flex gap-2 text-sm items-center">
       <ArrowLeft size={16}/> Dashboard
     </Link>
-    <p className="eyebrow mt-9">Guest check-in · Sprint 12</p>
+    <p className="eyebrow mt-9">Invited guests · Sprint 13</p>
     <h1 className="font-serif text-4xl mt-3">Invited &amp; accepted guests</h1>
     {access && <p className="mt-3 text-[#718276]">
       Your role: {teamRoleLabel(access.role)}. This roster is read-only.
@@ -41,8 +41,10 @@ function Roster({ eventId }: { eventId: string }) {
     {error && <p role="alert" className="mt-5 text-red-700">{error}</p>}
     {!error && <div className="panel p-5 mt-8 text-sm text-[#718276]">
       <UsersRound className="inline-block mr-2 text-[#315c4a]" size={19}/>
-      QR scanning and special-code check-in will be available in Sprint 13.
-      Until then, you can view invitations and attendance responses here.
+      Scan QR passes, enter backup codes and mark individual attendees present
+      using the new gate check-in screen.
+      <Link href={'/dashboard/events/' + eventId + '/check-in'}
+        className="btn-primary mt-4">Open gate check-in</Link>
     </div>}
     <div className="mt-7 grid gap-3">
       {!parties.length && !error && <p className="text-[#718276]">

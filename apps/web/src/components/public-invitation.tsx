@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import type { PublicInvitation, RsvpState } from '@/lib/guests';
 import { RsvpForm } from '@/components/rsvp-form';
 import { GuestNotificationPreferences } from '@/components/guest-notification-preferences';
+import { GuestCheckInPass } from '@/components/guest-check-in-pass';
 import { InvitationPreview } from '@/components/invitation-preview';
 
 /** Guest-facing view: no login, contact details, owner IDs or RSVP mutation. */
@@ -63,6 +64,8 @@ export function PublicInvitationPage({ token }: { token: string }) {
       <RsvpForm key={token} token={token} invitation={invitation}
         initial={rsvpState} onResponseChange={response =>
           setRsvpState(current => current ? { ...current, response } : current)}/>
+      <GuestCheckInPass token={token}
+        accepted={rsvpState.response?.status === 'ATTENDING'}/>
       <GuestNotificationPreferences token={token}
         rsvpStatus={rsvpState.response?.status ?? null}/>
     </div>

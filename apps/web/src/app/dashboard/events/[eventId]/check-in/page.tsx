@@ -1,0 +1,329 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, type SubmitEventHandler } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import { ArrowLeft, Camera, CameraOff, Check, ScanLine, ShieldCheck, Undo2 } from 'lucide-react';
+import { OrganiserShell } from '@/components/organiser-shell';
+import { api } from '@/lib/api';
+import type { TeamAccess } from '@/lib/team';
+
+type CheckInSession = {
+  id: string; title: string; startsAt: string; endsAt: string | null;
+  venueName: string | null; accepted: number; checkedIn: number; entryOpen: boolean;
+};
+type SessionList = { eventName: string; sessions: CheckInSession[] };
+type Attendee = { id: string; name: string; plusOne: boolean; checkedAt: string | null };
+type Lookup = {
+  passId: string; partyLabel: string; sessionTitle: string;
+  attendees: Attendee[];
+};
+type Admission = { admitted: boolean; alreadyCheckedIn: boolean; checkedAt: string };
+type QRDetection = { rawValue: string };
+type Detector = { detect(video: HTMLVideoElement): Promise<QRDetection[]> };
+type DetectorConstructor = new (options: { formats: string[] }) => Detector;
+type CameraWindow = Window & { BarcodeDetector?: DetectorConstructor };
+
+/** Event-scoped live entrance screen for owners, co-organisers and supervisors. */
+function GateCheckIn({ eventId }: { eventId: string }) {
+  const [data, setData] = useState<SessionList | null>(null);
+  const [access, setAccess] = useState<TeamAccess | null>(null);
+  const [sessionId, setSessionId] = useState('');
+  const [credential, setCredential] = useState('');
+  const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [cameraOn, setCameraOn] = useState(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const frameRef = useRef<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const scanBusyRef = useRef(false);
+  const scanResolvedRef = useRef(false);
+
+  const refreshSessions = useCallback(async () => {
+    const response = await api<SessionList>('/events/' + eventId + '/check-in/sessions');
+    setData(response);
+    setSessionId(current => current || response.sessions[0]?.id || '');
+  }, [eventId]);
+
+  useEffect(() => {
+    let live = true;
+    void Promise.all([
+      api<SessionList>('/events/' + eventId + '/check-in/sessions'),
+      api<TeamAccess>('/events/' + eventId + '/team/my-role'),
+    ]).then(([result, role]) => {
+      if (!live) return;
+      setData(result); setAccess(role);
+      setSessionId(result.sessions[0]?.id || '');
+    }).catch(cause => {
+      if (live) setError(cause instanceof Error ? cause.message : 'Unable to load gate');
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [eventId]);
+
+  function stopCamera() {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    scanBusyRef.current = false;
+    setCameraOn(false);
+  }
+
+  // Always turn the camera off on page exit, even if no QR was found.
+  useEffect(() => () => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    streamRef.current?.getTracks().forEach(track => track.stop());
+  }, []);
+
+  async function performLookup(value: string) {
+    const scanned = value.trim();
+    if (!sessionId || !scanned) return;
+    setBusy(true); setError(''); setNotice(''); setLookup(null);
+    try {
+      const result = await api<Lookup>('/events/' + eventId + '/check-in/lookup', {
+        method: 'POST', body: JSON.stringify({
+          sessionId, credential: scanned,
+        }),
+      });
+      setCredential(scanned);
+      setLookup(result);
+      setNotice('Pass recognised. Select each guest who has arrived.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Pass not recognised');
+    } finally { setBusy(false); }
+  }
+
+  const inspect: SubmitEventHandler<HTMLFormElement> = event => {
+    event.preventDefault();
+    if (!busy) void performLookup(credential);
+  };
+
+  async function startCamera() {
+    setError(''); setNotice('');
+    const Scanner = (window as CameraWindow).BarcodeDetector;
+    if (!Scanner) {
+      setError('Live QR scanning is not supported by this browser. ' +
+        'Use the backup special code or paste the QR contents below.');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Camera unavailable. Open this site over HTTPS or localhost.');
+      return;
+    }
+    stopCamera();
+    scanResolvedRef.current = false;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } }, audio: false,
+      });
+      streamRef.current = stream;
+      const video = videoRef.current;
+      if (!video) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      video.srcObject = stream;
+      // Make the preview visible before starting playback; some mobile
+      // browsers refuse to start an element hidden with display:none.
+      setCameraOn(true);
+      await video.play();
+      const detector = new Scanner({ formats: ['qr_code'] });
+      const frame = async () => {
+        if (!streamRef.current || scanResolvedRef.current) return;
+        if (!scanBusyRef.current && video.readyState >= 2) {
+          scanBusyRef.current = true;
+          try {
+            const found = await detector.detect(video);
+            const scanned = found.find(x => x.rawValue.startsWith('C1.'));
+            if (scanned && !scanResolvedRef.current) {
+              scanResolvedRef.current = true;
+              stopCamera();
+              void performLookup(scanned.rawValue);
+              return;
+            }
+          } catch {
+            // A single bad/blurred frame is not a fatal scanner error.
+          } finally { scanBusyRef.current = false; }
+        }
+        if (streamRef.current && !scanResolvedRef.current) {
+          frameRef.current = requestAnimationFrame(() => void frame());
+        }
+      };
+      frameRef.current = requestAnimationFrame(() => void frame());
+    } catch {
+      stopCamera();
+      setError('Camera permission was not granted or the device is unavailable. ' +
+        'Use the backup special code instead.');
+    }
+  }
+
+  async function admit(attendeeId: string) {
+    if (!lookup || busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const outcome = await api<Admission>('/events/' + eventId + '/check-in/admit', {
+        method: 'POST',
+        body: JSON.stringify({ credential, sessionId, attendeeId }),
+      });
+      if (outcome.alreadyCheckedIn) {
+        setNotice('Already checked in. No duplicate entry was recorded.');
+      } else {
+        setNotice('Guest checked in successfully.');
+      }
+      const refreshed = await api<Lookup>('/events/' + eventId + '/check-in/lookup', {
+        method: 'POST', body: JSON.stringify({ credential, sessionId }),
+      });
+      setLookup(refreshed);
+      await refreshSessions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to check guest in');
+    } finally { setBusy(false); }
+  }
+
+  async function reverse(attendeeId: string) {
+    if (!lookup || busy || !access?.canManage) return;
+    const reason = window.prompt('Why are you undoing this check-in?');
+    if (!reason || reason.trim().length < 5) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api('/events/' + eventId + '/check-in/reverse', {
+        method: 'POST', body: JSON.stringify({
+          credential, sessionId, attendeeId, reason: reason.trim(),
+        }),
+      });
+      setNotice('Check-in reversed and recorded in the audit trail.');
+      setLookup(await api<Lookup>('/events/' + eventId + '/check-in/lookup', {
+        method: 'POST', body: JSON.stringify({ credential, sessionId }),
+      }));
+      await refreshSessions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to reverse check-in');
+    } finally { setBusy(false); }
+  }
+
+  if (loading) return <p className="py-20" role="status">Opening gate check-in…</p>;
+  const selected = data?.sessions.find(s => s.id === sessionId);
+  return <main className="shell py-10 pb-24">
+    <Link href={'/dashboard/events/' + eventId + '/roster'}
+      className="inline-flex gap-2 items-center text-sm text-[#637a6b]">
+      <ArrowLeft size={16}/> Guest roster
+    </Link>
+    <p className="eyebrow mt-9">Sprint 13 · Guest entry</p>
+    <h1 className="font-serif text-4xl mt-3">Gate check-in</h1>
+    <p className="text-sm text-[#718276] mt-3">
+      {data?.eventName} · Scans are linked to the selected session and
+      your authenticated team account.
+    </p>
+    {error && <p role="alert" className="text-red-700 mt-5">{error}</p>}
+    {notice && <p role="status" className="text-[#315c4a] mt-5">{notice}</p>}
+
+    <section className="panel p-6 sm:p-8 mt-8">
+      <label className="label" htmlFor="check-in-session">Event session</label>
+      <select className="input mt-2" value={sessionId} id="check-in-session"
+        onChange={e => {
+          stopCamera(); setSessionId(e.target.value);
+          setLookup(null); setCredential(''); setError(''); setNotice('');
+        }}>
+        {data?.sessions.map(s => <option value={s.id} key={s.id}>
+          {s.title} — {new Date(s.startsAt).toLocaleString('en-GB')}
+        </option>)}
+      </select>
+      {!data?.sessions.length && <p className="text-sm mt-4">
+        Add event sessions before using gate check-in.
+      </p>}
+      {selected && <div className="grid grid-cols-2 gap-4 mt-6">
+        <div className="rounded-xl border p-4">
+          <p className="text-xs text-[#718276]">Accepted seats</p>
+          <p className="text-3xl font-serif mt-2">{selected.accepted}</p>
+        </div>
+        <div className="rounded-xl border p-4">
+          <p className="text-xs text-[#718276]">Checked in</p>
+          <p className="text-3xl font-serif mt-2">{selected.checkedIn}</p>
+        </div>
+      </div>}
+      {selected && !selected.entryOpen && <p className="text-sm text-amber-800 mt-5">
+        Entry is not open yet. Scanning is allowed from 12 hours before
+        the session until 24 hours after it ends.
+      </p>}
+      <form onSubmit={inspect} className="mt-7">
+        <label className="label" htmlFor="check-in-credential">
+          QR contents or backup special code
+        </label>
+        <div className="flex gap-3 flex-wrap mt-2 items-center">
+          <input id="check-in-credential" className="input flex-1 min-w-52"
+            autoComplete="off" value={credential} onChange={e => setCredential(e.target.value)}
+            placeholder="GXXXX... or C1.…" disabled={busy}/>
+          <button type="submit" disabled={busy || !sessionId}
+            className="btn-primary"><ScanLine size={17}/>
+            {busy ? 'Checking…' : 'Find guest'}
+          </button>
+        </div>
+      </form>
+      <div className="mt-5">
+        <button type="button" className="btn-secondary" disabled={!sessionId}
+          onClick={() => cameraOn ? stopCamera() : void startCamera()}>
+          {cameraOn ? <><CameraOff size={17}/> Stop camera</> :
+            <><Camera size={17}/> Scan using camera</>}
+        </button>
+        <p className="text-xs mt-2 text-[#718276]">
+          Camera scanning uses your browser&apos;s built-in QR detector when
+          available. If unsupported, enter the guest&apos;s backup code.
+          The camera feed is never uploaded.
+        </p>
+        <video ref={videoRef} playsInline muted autoPlay
+          className={cameraOn ? 'rounded-xl w-full max-w-sm mt-4' : 'hidden'}/>
+      </div>
+    </section>
+
+    {lookup && <section className="panel p-6 sm:p-8 mt-7">
+      <div className="flex items-center gap-3">
+        <ShieldCheck size={24} className="text-[#315c4a]"/>
+        <div>
+          <h2 className="font-serif text-2xl">{lookup.partyLabel}</h2>
+          <p className="text-xs text-[#718276] mt-1">
+            {lookup.sessionTitle} · Accepted party members
+          </p>
+        </div>
+      </div>
+      <div className="space-y-3 mt-6">
+        {lookup.attendees.map(attendee => <div key={attendee.id}
+          className="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <strong>{attendee.name}</strong>
+            {attendee.plusOne && <span className="text-xs text-[#718276] ml-2">
+              Plus-one
+            </span>}
+            {attendee.checkedAt && <p className="text-xs text-[#315c4a] mt-1">
+              Checked in {new Date(attendee.checkedAt).toLocaleString('en-GB')}
+            </p>}
+          </div>
+          {!attendee.checkedAt
+            ? <button type="button" disabled={busy} className="btn-primary"
+              onClick={() => void admit(attendee.id)}>
+              <Check size={16}/> Check in
+            </button>
+            : access?.canManage && <button type="button" disabled={busy}
+              className="btn-secondary" onClick={() => void reverse(attendee.id)}>
+              <Undo2 size={16}/> Undo
+            </button>}
+          {attendee.checkedAt && !access?.canManage &&
+            <span className="text-sm font-semibold text-[#315c4a]">Already checked in</span>}
+        </div>)}
+      </div>
+      <p className="text-xs text-[#718276] mt-5">
+        If a party has multiple accepted guests, mark only those who
+        physically arrive. Supervisors cannot undo check-ins; an organiser
+        or co-organiser must give a reason for a correction.
+      </p>
+    </section>}
+  </main>;
+}
+
+export default function GatePage() {
+  const { eventId } = useParams<{ eventId: string }>();
+  return <OrganiserShell>{() => <GateCheckIn eventId={eventId}/>}</OrganiserShell>;
+}
