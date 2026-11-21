@@ -28,6 +28,8 @@ model User {
   accountEmailTemplates AccountEmailTemplate[]
   teamMemberships EventTeamMember[] @relation("TeamMemberUser")
   teamInvitationsSent EventTeamMember[] @relation("TeamInviterUser")
+  checkInsPerformed CheckInRecord[] @relation("CheckInActor")
+  checkInAuditActions CheckInAudit[] @relation("CheckInAuditActor")
 }
 
 /// An opaque, revocable login session. The raw cookie token is never stored.
@@ -105,6 +107,8 @@ model EventSession {
   event        Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eligibilities SessionEligibility[]
   rsvpAttendance RsvpSessionAttendance[]
+  checkInPasses CheckInPass[]
+  checkIns CheckInRecord[]
 
   @@index([eventId, startsAt])
   @@map("event_sessions")
@@ -179,6 +183,7 @@ model GuestParty {
   corrections   RsvpCorrection[]
   emailDeliveries EmailDelivery[]
   notificationPreference GuestNotificationPreference?
+  checkInPasses CheckInPass[]
 
   @@index([eventId, createdAt])
   @@map("guest_parties")
@@ -258,6 +263,7 @@ model RsvpAttendee {
   rsvp      Rsvp    @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
   guest     Guest?  @relation(fields: [guestId], references: [id], onDelete: SetNull)
   attendance RsvpSessionAttendance[]
+  checkIns CheckInRecord[]
 
   @@unique([rsvpId, guestId])
   @@index([rsvpId])
@@ -599,4 +605,70 @@ model TeamInvitationEmailJob {
   @@unique([memberId, inviteHash])
   @@index([status, nextAttemptAt])
   @@map("team_invitation_email_jobs")
+}
+
+
+// A party carries one bearer pass per eligible session. The QR token and
+// special code are derived deterministically from per-pass random entropy and
+// a server-only secret; the database stores only their SHA-256 verifiers.
+model CheckInPass {
+  id         String   @id @default(uuid()) @db.Uuid
+  partyId    String   @map("party_id")
+  sessionId  String   @map("session_id")
+  nonce      String   @db.VarChar(22)
+  qrHash     String   @map("qr_hash") @db.Char(64)
+  codeHash   String   @unique @map("code_hash") @db.Char(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  party      GuestParty @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  session    EventSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  checkIns   CheckInRecord[]
+  audit      CheckInAudit[]
+
+  @@unique([partyId, sessionId])
+  @@index([sessionId])
+  @@map("check_in_passes")
+}
+
+// At most one active entry per attendee per session; double scans do not add
+// entries. Removing a mistaken record requires a privileged reversal.
+model CheckInRecord {
+  id         String   @id @default(uuid())
+  attendeeId String   @map("attendee_id")
+  sessionId  String   @map("session_id")
+  passId     String   @map("pass_id") @db.Uuid
+  actorId    String   @map("actor_id")
+  checkedAt  DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
+  attendee   RsvpAttendee @relation(fields: [attendeeId], references: [id], onDelete: Cascade)
+  session    EventSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  pass       CheckInPass @relation(fields: [passId], references: [id], onDelete: Cascade)
+  actor      User @relation("CheckInActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([attendeeId, sessionId])
+  @@index([sessionId, checkedAt])
+  @@map("check_in_records")
+}
+
+enum CheckInAction {
+  CHECKED_IN
+  REVERSED
+}
+
+// Audit records survive reversals and subsequent re-check-in. No guest email,
+// phone or bearer QR/fallback credentials are copied into this table.
+model CheckInAudit {
+  id         String   @id @default(uuid())
+  passId     String   @map("pass_id") @db.Uuid
+  attendeeId String   @map("attendee_id")
+  sessionId  String   @map("session_id")
+  actorId    String   @map("actor_id")
+  action     CheckInAction
+  reason     String?  @db.VarChar(250)
+  recordedAt DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  pass       CheckInPass @relation(fields: [passId], references: [id], onDelete: Cascade)
+  actor      User @relation("CheckInAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([passId, recordedAt])
+  @@index([sessionId, recordedAt])
+  @@map("check_in_audits")
 }
