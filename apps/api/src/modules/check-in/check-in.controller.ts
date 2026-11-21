@@ -8,6 +8,7 @@ import { SessionGuard } from '../auth/session.guard';
 import { EventAccessGuard, EventPermission } from '../team/event-access.guard';
 import type { RequestWithEventAccess } from '../team/event-access.guard';
 import { CheckInService } from './check-in.service';
+import { CheckInDeliveryService } from './check-in-delivery.service';
 import {
   GuestPassRequestDto, LookUpCheckInDto,
   AdmitCheckInDto, ReverseCheckInDto,
@@ -33,7 +34,17 @@ export class PublicCheckInController {
 @UseGuards(SessionGuard, EventAccessGuard, ThrottlerGuard)
 @EventPermission('ROSTER')
 export class CheckInController {
-  constructor(private readonly service: CheckInService) {}
+  constructor(
+    private readonly service: CheckInService,
+    private readonly deliveries: CheckInDeliveryService,
+  ) {}
+
+  /** Manage-only: read recipient and delivery status, not available to supervisors. */
+  @Get('deliveries')
+  @EventPermission('MANAGE')
+  deliveryHistory(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.deliveries.list(req.user.id, eventId);
+  }
 
   @Get('sessions')
   sessions(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {

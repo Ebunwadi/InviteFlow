@@ -16,6 +16,7 @@ import type {
   CreateEmailTemplateDto, UpdateEmailTemplateDto,
 } from './dto/manage-email-template.dto';
 import { renderGuestWorkflowEmail } from '../guest-notifications/guest-email-template';
+import { renderCheckInPassEmail } from '../check-in/check-in-delivery.message';
 
 const MAX_TEMPLATES_PER_EVENT = 30;
 const DEFAULT_NAMES: Record<Exclude<EmailTemplatePurpose, 'CUSTOM'>, string> = {
@@ -25,6 +26,7 @@ const DEFAULT_NAMES: Record<Exclude<EmailTemplatePurpose, 'CUSTOM'>, string> = {
   GUEST_CONFIRMATION: 'Built-in guest confirmation',
   GUEST_WELCOME: 'Built-in guest welcome',
   TEAM_INVITATION: 'Built-in team invitation',
+  CHECK_IN_PASS: 'Built-in check-in pass',
 };
 
 /**
@@ -108,9 +110,9 @@ export class EmailTemplatesService {
     });
     // Map, then flatten: default (virtual) and persisted rows have different
     // ID types, so flatMap's single inferred element type would be too narrow.
-    // Always display exactly three built-in workflow cards. Additional saved
-    // designs and truly independent CUSTOM templates are returned alongside
-    // them, rather than appearing as sub-items nested under a category.
+    // Display each currently supported built-in email workflow alongside
+    // independent CUSTOM designs. Saved alternatives stay separate, never
+    // nested under the old three initial purpose cards.
     const primary = BUILT_IN_EMAIL_TEMPLATE_PURPOSES.map(purpose => {
       const active = rows.find(row => row.purpose === purpose && row.isActive);
       return active ? this.row(active) : {
@@ -281,6 +283,29 @@ export class EmailTemplatesService {
       }).format(session.startsAt);
       context.venue_name = [session.venueName, session.venueAddress]
         .filter(Boolean).join(' · ') || 'See the invitation for the venue';
+    }
+    // Preview the same trusted QR + backup sections included in sent mail,
+    // using fake credentials and a visual placeholder for the CID image.
+    if (purpose === 'CHECK_IN_PASS') {
+      const sample = renderCheckInPassEmail(content, {
+        guestName: context.guest_name,
+        eventName: context.event_name,
+        date: context.event_date, venue: context.venue_name,
+        invitationUrl: context.invitation_link,
+        code: 'G23456789ABCD',
+        acceptedNames: ['Ada Okafor', 'Family Guest'],
+      });
+      return {
+        purpose, subject: sample.subject, text: sample.text,
+        html: sample.html.replace(
+          /<img src="cid:inviteflow-entry-pass"[^>]+\/>/,
+          '<div style="width:222px;height:222px;border:1px solid #bbb;' +
+          'margin:12px auto;display:flex;align-items:center;' +
+          'justify-content:center;font:14px Arial;color:#315c4a">' +
+          'QR image appears in the actual email</div>',
+        ),
+        previewOnly: true,
+      };
     }
     // Preview the *same* mandatory confirmation, RSVP and unsubscribe
     // sections that the queued guest workflow email will contain.
