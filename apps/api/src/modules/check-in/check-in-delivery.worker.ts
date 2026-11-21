@@ -27,9 +27,9 @@ export class CheckInDeliveryWorker implements OnModuleInit, OnModuleDestroy {
     if (process.env.EMAIL_WORKER_ENABLED !== 'true') return;
     // A delayed process start must not miss passes whose release time has
     // already arrived. The first tick also finds newly accepted RSVPs.
-    void this.processNext().catch(() => this.log.error('Check-in delivery tick failed'));
+    void this.processBatch().catch(() => this.log.error('Check-in delivery tick failed'));
     this.interval = setInterval(() => {
-      void this.processNext().catch(() => this.log.error('Check-in delivery tick failed'));
+      void this.processBatch().catch(() => this.log.error('Check-in delivery tick failed'));
     }, 30_000);
     this.interval.unref?.();
   }
@@ -165,9 +165,19 @@ export class CheckInDeliveryWorker implements OnModuleInit, OnModuleDestroy {
     return created;
   }
 
-  /** Testable tick: schedule new intents, claim one and attempt delivery. */
+  /** Testable single-job tick (preserved for existing integration tests). */
   async processNext(): Promise<boolean> {
-    if (this.running) return false;
+    return (await this.processBatch(1)) > 0;
+  }
+
+  /**
+   * Schedule once, then deliver a bounded batch. A single email every 30s
+   * would leave hundreds of wedding guests waiting unnecessarily, especially
+   * after a restart. Each job is still claimed atomically by status, and
+   * ambiguous provider outcomes are not retried.
+   */
+  async processBatch(maxJobs = 10): Promise<number> {
+    if (this.running) return 0;
     this.running = true;
     try {
       await this.scheduleDue();
@@ -177,23 +187,28 @@ export class CheckInDeliveryWorker implements OnModuleInit, OnModuleDestroy {
         where: { status: 'PROCESSING', leaseUntil: { lt: new Date() } },
         data: { status: 'REVIEW', leaseUntil: null, errorCode: 'WORKER_INTERRUPTED' },
       });
-      const next = await this.db.checkInDeliveryJob.findFirst({
-        where: { status: 'QUEUED', nextAttemptAt: { lte: new Date() } },
-        select: { id: true },
-        orderBy: { createdAt: 'asc' },
-      });
-      if (!next) return false;
-      const now = new Date();
-      const claimed = await this.db.checkInDeliveryJob.updateMany({
-        where: { id: next.id, status: 'QUEUED', nextAttemptAt: { lte: now } },
-        data: {
-          status: 'PROCESSING', attempts: { increment: 1 },
-          leaseUntil: new Date(now.getTime() + LEASE_MS),
-        },
-      });
-      if (!claimed.count) return false;
-      await this.deliver(next.id);
-      return true;
+
+      let handled = 0;
+      for (let attempt = 0; attempt < maxJobs; attempt++) {
+        const next = await this.db.checkInDeliveryJob.findFirst({
+          where: { status: 'QUEUED', nextAttemptAt: { lte: new Date() } },
+          select: { id: true },
+          orderBy: { createdAt: 'asc' },
+        });
+        if (!next) break;
+        const now = new Date();
+        const claimed = await this.db.checkInDeliveryJob.updateMany({
+          where: { id: next.id, status: 'QUEUED', nextAttemptAt: { lte: now } },
+          data: {
+            status: 'PROCESSING', attempts: { increment: 1 },
+            leaseUntil: new Date(now.getTime() + LEASE_MS),
+          },
+        });
+        if (!claimed.count) continue;
+        await this.deliver(next.id);
+        handled++;
+      }
+      return handled;
     } finally {
       this.running = false;
     }
