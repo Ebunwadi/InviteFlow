@@ -22,6 +22,11 @@ type CheckInDelivery = {
   id: string; sessionId: string; partyLabel: string; recipient: string;
   status: string; dueAt: string; acceptedAt: string | null; errorCode: string | null;
 };
+type PhoneDelivery = {
+  id: string; sessionId: string; partyLabel: string; recipient: string;
+  channel: 'SMS' | 'WHATSAPP'; status: string;
+  acceptedAt: string | null; errorCode: string | null;
+};
 type Admission = { admitted: boolean; alreadyCheckedIn: boolean; checkedAt: string };
 type QRDetection = { rawValue: string };
 type Detector = { detect(video: HTMLVideoElement): Promise<QRDetection[]> };
@@ -32,6 +37,7 @@ type CameraWindow = Window & { BarcodeDetector?: DetectorConstructor };
 function GateCheckIn({ eventId }: { eventId: string }) {
   const [data, setData] = useState<SessionList | null>(null);
   const [deliveries, setDeliveries] = useState<CheckInDelivery[]>([]);
+  const [phoneDeliveries, setPhoneDeliveries] = useState<PhoneDelivery[]>([]);
   const [access, setAccess] = useState<TeamAccess | null>(null);
   const [sessionId, setSessionId] = useState('');
   const [credential, setCredential] = useState('');
@@ -66,6 +72,9 @@ function GateCheckIn({ eventId }: { eventId: string }) {
         void api<CheckInDelivery[]>('/events/' + eventId + '/check-in/deliveries')
           .then(rows => { if (live) setDeliveries(rows); })
           .catch(() => { /* Check-in remains usable if email history is unavailable. */ });
+        void api<PhoneDelivery[]>('/events/' + eventId + '/phone-passes/deliveries')
+          .then(rows => { if (live) setPhoneDeliveries(rows); })
+          .catch(() => { /* Gate remains usable if phone history is unavailable. */ });
       }
     }).catch(cause => {
       if (live) setError(cause instanceof Error ? cause.message : 'Unable to load gate');
@@ -90,6 +99,19 @@ function GateCheckIn({ eventId }: { eventId: string }) {
     }, unsettled ? 2500 : 15000);
     return () => clearInterval(timer);
   }, [access?.canManage, deliveries, eventId]);
+
+  // Phone delivery status follows the same live refresh pattern as email.
+  useEffect(() => {
+    if (!access?.canManage) return;
+    const unsettled = phoneDeliveries.some(row =>
+      row.status === 'QUEUED' || row.status === 'PROCESSING');
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void api<PhoneDelivery[]>('/events/' + eventId + '/phone-passes/deliveries')
+        .then(setPhoneDeliveries).catch(() => {});
+    }, unsettled ? 2500 : 15000);
+    return () => clearInterval(timer);
+  }, [access?.canManage, phoneDeliveries, eventId]);
 
   function stopCamera() {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
@@ -345,6 +367,43 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           {row.errorCode && <p className="text-amber-800 mt-2">
             Delivery needs attention: {row.errorCode}
           </p>}
+        </article>)}
+      </div>
+    </section>}
+
+    {access?.canManage && <section className="panel p-6 sm:p-8 mt-7">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <p className="eyebrow">Sprint 16 · verified phone consent</p>
+          <h2 className="font-serif text-2xl mt-2">Phone entry-pass messages</h2>
+        </div>
+        <button className="btn-secondary" type="button"
+          onClick={() => void api<PhoneDelivery[]>(
+            '/events/' + eventId + '/phone-passes/deliveries',
+          ).then(setPhoneDeliveries).catch(cause =>
+            setError(cause instanceof Error ? cause.message : 'Phone status unavailable')
+          )}>Refresh phone status</button>
+      </div>
+      <p className="text-sm text-[#718276] mt-3">
+        SMS and WhatsApp entry-pass links are sent only to guests who verified
+        their phone and explicitly opted into each channel. Actual delivery
+        requires Twilio configuration; an accepted status is not handset delivery proof.
+      </p>
+      {!phoneDeliveries.length && <p className="text-sm text-[#718276] mt-4">
+        No eligible phone delivery jobs yet.</p>}
+      <div className="mt-4 space-y-3">
+        {phoneDeliveries.map(row => <article className="rounded-xl border p-4 text-sm"
+          key={row.id}>
+          <div className="flex gap-3 justify-between flex-wrap">
+            <strong>{row.partyLabel} · {row.channel}</strong>
+            <span className="font-semibold">{row.status}</span>
+          </div>
+          <p className="text-[#718276] mt-1">{row.recipient}</p>
+          <p className="text-xs text-[#718276] mt-1">
+            {data?.sessions.find(session => session.id === row.sessionId)?.title}
+          </p>
+          {row.errorCode && <p className="text-amber-800 mt-2">
+            Delivery needs attention: {row.errorCode}</p>}
         </article>)}
       </div>
     </section>}
