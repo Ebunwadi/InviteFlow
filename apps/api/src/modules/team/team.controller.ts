@@ -29,6 +29,8 @@ export class EventTeamController {
   }
 
   @Post('invitations')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
   invite(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
     @Body() dto: InviteTeamMemberDto) {
     return this.team.invite(req.user.id, eventId, dto);
