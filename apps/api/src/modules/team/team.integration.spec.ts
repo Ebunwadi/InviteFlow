@@ -88,9 +88,9 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
     const pendingCo = await team.invite(owner.id, event.id, {
       email: co.email, role: 'CO_ORGANISER',
     });
-    expect(pendingCo.invitationUrl).toContain('/team/accept#token=');
+    expect(pendingCo.previewInvitationUrl!).toContain('/team/accept#token=');
     const coToken = decodeURIComponent(
-      new URL(pendingCo.invitationUrl).hash.slice('#token='.length),
+      new URL(pendingCo.previewInvitationUrl!).hash.slice('#token='.length),
     );
     expect(await team.list(owner.id, event.id)).toMatchObject([
       { email: co.email, status: 'PENDING', role: 'CO_ORGANISER' },
@@ -120,7 +120,7 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
       email: supervisor.email, role: 'SUPERVISOR',
     });
     const supervisorToken = decodeURIComponent(
-      new URL(pendingSupervisor.invitationUrl).hash.slice('#token='.length),
+      new URL(pendingSupervisor.previewInvitationUrl!).hash.slice('#token='.length),
     );
     await expect(access.require(supervisor.id, event.id, 'ROSTER'))
       .rejects.toThrow(NotFoundException);
@@ -165,7 +165,7 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
       email: co.email, role: 'CO_ORGANISER',
     });
     const renewedToken = decodeURIComponent(
-      new URL(renewed.invitationUrl).hash.slice('#token='.length),
+      new URL(renewed.previewInvitationUrl!).hash.slice('#token='.length),
     );
     expect(renewedToken).not.toBe(coToken);
     await expect(team.accept(co.id, coToken)).rejects.toThrow(NotFoundException);
@@ -175,6 +175,78 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
     await expect(team.invite(owner.id, event.id, {
       email: co.email, role: 'CO_ORGANISER',
     })).rejects.toThrow(ConflictException);
+  });
+
+  it('provisions an unregistered account, emails a safe one-time invitation and activates only after password setup', async () => {
+    const tag = randomUUID();
+    const owner = await db.user.create({ data: {
+      email: 'invite-owner-' + tag + '@example.test',
+      displayName: 'Organiser', passwordHash: 'fixture', emailVerifiedAt: new Date(),
+    } });
+    created.push(owner.id);
+    const event = await events.create(owner.id, {
+      title: 'Our happy celebration', type: 'WEDDING', timezone: 'Europe/London',
+    });
+    const newEmail = 'brand-new-' + tag + '@example.test';
+    expect(await db.user.findUnique({ where: { email: newEmail } })).toBeNull();
+    const pending = await team.invite(owner.id, event.id, {
+      email: newEmail, role: 'SUPERVISOR',
+    });
+    expect(pending).toMatchObject({
+      email: newEmail, status: 'PENDING', emailStatus: 'QUEUED',
+    });
+    const provisioned = await db.user.findUniqueOrThrow({
+      where: { email: newEmail },
+    });
+    created.push(provisioned.id);
+    expect(provisioned.inviteSetupPending).toBe(true);
+    expect(provisioned.emailVerifiedAt).toBeNull();
+    expect(provisioned.passwordHash).toMatch(/^!invite-only:/);
+    const raw = decodeURIComponent(
+      new URL(pending.previewInvitationUrl!).hash.slice('#token='.length),
+    );
+    expect(await team.inspect(raw)).toMatchObject({
+      eventName: 'Our happy celebration', role: 'SUPERVISOR',
+      requiresSetup: true,
+    });
+    await expect(access.require(provisioned.id, event.id, 'ROSTER'))
+      .rejects.toThrow(NotFoundException);
+    await expect(team.accept(provisioned.id, raw))
+      .rejects.toThrow(NotFoundException);
+
+    const job = await db.teamInvitationEmailJob.findFirstOrThrow({
+      where: { memberId: pending.id },
+    });
+    expect(job.status).toBe('QUEUED');
+    expect(JSON.stringify(job.templateSnapshot)).toContain('TEAM_INVITATION');
+    expect(JSON.stringify(job)).not.toContain(raw);
+    const provider = new (await import('../delivery/email-provider')).EmailProvider();
+    const worker = new (await import('./team-invitation.worker')).TeamInvitationWorker(db, provider);
+    const spy = jest.spyOn(provider, 'send');
+    try {
+      expect(await worker.processNext()).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0][0].to).toBe(newEmail);
+      expect(spy.mock.calls[0][0].text).toContain('/team/accept#token=');
+      expect(spy.mock.calls[0][0].text).toContain('choose a name and password');
+    } finally { jest.restoreAllMocks(); }
+
+    const completed = await team.completeSetup(raw, '  Guest Supervisor  ', 'my-new-passphrase-123');
+    expect(completed).toMatchObject({
+      accepted: true, email: newEmail, eventId: event.id, role: 'SUPERVISOR',
+    });
+    const updated = await db.user.findUniqueOrThrow({ where: { id: provisioned.id } });
+    expect(updated.inviteSetupPending).toBe(false);
+    expect(updated.displayName).toBe('Guest Supervisor');
+    expect(updated.emailVerifiedAt).toBeTruthy();
+    expect(updated.passwordHash).toMatch(/^\$argon2id/);
+    expect(updated.passwordHash).not.toBe('my-new-passphrase-123');
+    expect(await team.role(updated.id, event.id)).toMatchObject({
+      role: 'SUPERVISOR', canManage: false,
+    });
+    await expect(team.completeSetup(raw, 'Other', 'another-passphrase-123'))
+      .rejects.toThrow(NotFoundException);
+    await expect(team.accept(updated.id, raw)).rejects.toThrow(NotFoundException);
   });
 
   it('enforces expiration and requires a verified recipient account', async () => {
@@ -192,26 +264,23 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
     const event = await events.create(owner.id, {
       title: 'Invite expiry', type: 'OTHER', customType: 'Anniversary', timezone: 'Europe/London',
     });
-    await expect(team.invite(owner.id, event.id, {
-      email: target.email, role: 'SUPERVISOR',
-    })).rejects.toThrow(ConflictException);
-    await db.user.update({
-      where: { id: target.id }, data: { emailVerifiedAt: new Date() },
-    });
     const pending = await team.invite(owner.id, event.id, {
       email: target.email, role: 'SUPERVISOR',
     });
-    const raw = decodeURIComponent(new URL(pending.invitationUrl).hash.slice('#token='.length));
+    const raw = decodeURIComponent(new URL(pending.previewInvitationUrl!).hash.slice('#token='.length));
     await db.eventTeamMember.update({
       where: { id: pending.id }, data: { expiresAt: new Date(Date.now() - 60_000) },
     });
     await expect(team.accept(target.id, raw)).rejects.toThrow(NotFoundException);
+    await db.user.update({
+      where: { id: target.id }, data: { emailVerifiedAt: new Date() },
+    });
     await expect(access.require(target.id, event.id, 'ROSTER'))
       .rejects.toThrow(NotFoundException);
     // Reissue after expiration rotates the nonce and hash.
     const reissued = await team.invite(owner.id, event.id, {
       email: target.email, role: 'SUPERVISOR',
     });
-    expect(reissued.invitationUrl).not.toBe(pending.invitationUrl);
+    expect(reissued.previewInvitationUrl!).not.toBe(pending.previewInvitationUrl!);
   });
 });

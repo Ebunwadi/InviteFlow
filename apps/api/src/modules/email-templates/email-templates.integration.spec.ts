@@ -70,7 +70,7 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
       venueName: 'Garden Hall',
     });
     const templates = await service.list(owner.id, event.id);
-    expect(templates).toHaveLength(5);
+    expect(templates).toHaveLength(6);
     expect(templates.every(t => !t.isCustom && t.version === 0)).toBe(true);
     await expect(service.list(outsider.id, event.id)).rejects.toThrow(NotFoundException);
     await expect(service.save(outsider.id, event.id, 'INVITATION', {
