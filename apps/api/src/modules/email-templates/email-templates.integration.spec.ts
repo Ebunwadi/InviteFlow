@@ -226,7 +226,7 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
       'Built-in invitation', 'Thank you email', 'Special announcement',
     ]));
     expect(standaloneList.filter(t => t.purpose === 'CUSTOM')).toHaveLength(2);
-    expect(standaloneList.filter(t => t.purpose !== 'CUSTOM')).toHaveLength(5);
+    expect(standaloneList.filter(t => t.purpose !== 'CUSTOM')).toHaveLength(6);
     await expect(service.activate(owner.id, event.id, standalone.id))
       .rejects.toThrow(ConflictException);
     await expect(service.save(owner.id, event.id, 'CUSTOM', {
