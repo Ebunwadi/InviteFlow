@@ -29,7 +29,9 @@ export function hashCheckInSecret(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-export function makeCheckInPass(id = randomUUID(), nonce = randomBytes(16).toString('base64url')) {
+export function makeCheckInPass(
+  id: string = randomUUID(), nonce: string = randomBytes(16).toString('base64url'),
+) {
   const idEncoded = Buffer.from(id.replace(/-/g, ''), 'hex').toString('base64url');
   const qr = 'C1.' + idEncoded + '.' + mac('qr', id, nonce).subarray(0, 16).toString('base64url');
   const digest = mac('fallback', id, nonce);
