@@ -879,3 +879,16 @@ model PhoneChannelSuppression {
   @@index([channel, clearedAt])
   @@map("phone_channel_suppressions")
 }
+
+
+/// Twilio may retry the same inbound STOP/START message. Persist the
+/// provider message SID atomically with its consent transition, preventing
+/// an old STOP retry from re-suppressing a phone after a later START.
+model TwilioInboundEvent {
+  messageSid   String          @id @map("message_sid") @db.VarChar(34)
+  channel      PhonePassChannel
+  command      String          @db.VarChar(5)
+  processedAt  DateTime        @default(now()) @map("processed_at") @db.Timestamptz(6)
+
+  @@map("twilio_inbound_events")
+}
