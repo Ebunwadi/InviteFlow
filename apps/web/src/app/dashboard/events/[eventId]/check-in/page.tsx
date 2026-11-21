@@ -127,8 +127,10 @@ function GateCheckIn({ eventId }: { eventId: string }) {
         return;
       }
       video.srcObject = stream;
-      await video.play();
+      // Make the preview visible before starting playback; some mobile
+      // browsers refuse to start an element hidden with display:none.
       setCameraOn(true);
+      await video.play();
       const detector = new Scanner({ formats: ['qr_code'] });
       const frame = async () => {
         if (!streamRef.current || scanResolvedRef.current) return;
