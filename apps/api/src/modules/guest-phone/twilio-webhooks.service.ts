@@ -69,6 +69,11 @@ export class TwilioPhoneWebhooksService {
         deliveryErrorCode: errorCode,
       },
     });
+    // Twilio may reject a future message with 21610 even when it did not
+    // forward the original STOP inbound webhook. Treat that as a suppression.
+    if (changed.count === 1 && errorCode === '21610') {
+      await this.suppress(job.recipient, job.channel);
+    }
     return { processed: changed.count === 1 };
   }
 
@@ -112,6 +117,12 @@ export class TwilioPhoneWebhooksService {
       return { processed: true, action: 'START' };
     }
 
+    await this.suppress(phone, channel, now);
+    return { processed: true, action: 'STOP' };
+  }
+
+  /** Safe to call if Twilio rejects a send with opt-out error 21610. */
+  async suppress(phone: string, channel: PhonePassChannel, now = new Date()) {
     await this.db.$transaction(async tx => {
       await tx.phoneChannelSuppression.upsert({
         where: { phone_channel: { phone, channel } },
@@ -147,7 +158,6 @@ export class TwilioPhoneWebhooksService {
         },
       });
     });
-    return { processed: true, action: 'STOP' };
   }
 
   /** Used by the queue and preference flow as an additional safety gate. */
