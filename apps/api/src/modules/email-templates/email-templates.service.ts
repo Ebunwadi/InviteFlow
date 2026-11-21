@@ -24,6 +24,7 @@ const DEFAULT_NAMES: Record<Exclude<EmailTemplatePurpose, 'CUSTOM'>, string> = {
   EVENT_UPDATE: 'Built-in event update',
   GUEST_CONFIRMATION: 'Built-in guest confirmation',
   GUEST_WELCOME: 'Built-in guest welcome',
+  TEAM_INVITATION: 'Built-in team invitation',
 };
 
 /**
@@ -293,7 +294,11 @@ export class EmailTemplatesService {
             unsubscribe: 'https://example.invalid/notifications/unsubscribe#token=preview-only',
           },
         )
-      : renderEventEmail(content, context);
+      : renderEventEmail(content, purpose === 'TEAM_INVITATION'
+          ? { ...context, expires_in: '7 days',
+              invitation_link: 'https://example.invalid/team/accept#token=preview-only',
+              action_link: 'https://example.invalid/team/accept#token=preview-only' }
+          : context);
     return {
       purpose, subject: message.subject, text: message.text,
       html: message.html, previewOnly: true,

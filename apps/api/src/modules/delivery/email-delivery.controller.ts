@@ -1,42 +1,43 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { SessionGuard } from '../auth/session.guard';
-import type { RequestWithUser } from '../auth/session.guard';
+import { EventAccessGuard } from '../team/event-access.guard';
+import type { RequestWithEventAccess } from '../team/event-access.guard';
 import { EmailDeliveryService } from './email-delivery.service';
 import { QueueEmailDto } from './dto/queue-email.dto';
 
 @Controller('events/:eventId/email-deliveries')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, EventAccessGuard)
 export class EmailDeliveryController {
   constructor(private readonly deliveries: EmailDeliveryService) {}
 
   @Get('settings')
-  settings(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.deliveries.settings(req.user.id, eventId);
+  settings(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.deliveries.settings((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Get()
-  list(@Req() req: RequestWithUser, @Param('eventId') eventId: string) {
-    return this.deliveries.list(req.user.id, eventId);
+  list(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.deliveries.list((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Post('parties/:partyId')
   @HttpCode(HttpStatus.OK)
-  queue(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  queue(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('partyId') partyId: string, @Body() dto: QueueEmailDto) {
-    return this.deliveries.queue(req.user.id, eventId, partyId, dto);
+    return this.deliveries.queue((req.ownerForEvent ?? req.user.id), eventId, partyId, dto);
   }
 
   @Post(':deliveryId/retry')
   @HttpCode(HttpStatus.OK)
-  retry(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  retry(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('deliveryId') deliveryId: string) {
-    return this.deliveries.retry(req.user.id, eventId, deliveryId);
+    return this.deliveries.retry((req.ownerForEvent ?? req.user.id), eventId, deliveryId);
   }
 
   @Post(':deliveryId/cancel')
   @HttpCode(HttpStatus.OK)
-  cancel(@Req() req: RequestWithUser, @Param('eventId') eventId: string,
+  cancel(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string,
     @Param('deliveryId') deliveryId: string) {
-    return this.deliveries.cancel(req.user.id, eventId, deliveryId);
+    return this.deliveries.cancel((req.ownerForEvent ?? req.user.id), eventId, deliveryId);
   }
 }

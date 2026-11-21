@@ -38,11 +38,18 @@ function EventsOverview() {
   );
   return (
     <div className="grid gap-4 mt-6 md:grid-cols-2">
-      {events.map(event => <Link href={`/dashboard/events/${event.id}`} key={event.id} className="panel p-6 group hover:border-[#bacabd] transition-colors">
+      {events.map(event => <Link href={event.myRole === 'SUPERVISOR'
+        ? `/dashboard/events/${event.id}/roster`
+        : `/dashboard/events/${event.id}`} key={event.id} className="panel p-6 group hover:border-[#bacabd] transition-colors">
         <span className="text-xs text-[#728577] tracking-widest uppercase">{eventTypeLabel(event)} · {event.status}</span>
         <h2 className="font-serif text-2xl mt-3 group-hover:underline">{event.title}</h2>
-        <p className="text-sm mt-3 text-[#78877c]">{event._count?.sessions ?? 0} session(s) · {event.timezone}</p>
-        <p className="text-sm font-semibold mt-5 text-[#2b5d49] flex gap-2 items-center">Manage event <ArrowRight size={16}/></p>
+        <p className="text-sm mt-3 text-[#78877c]">{event._count?.sessions ?? 0} session(s) · {event.timezone}
+          {event.myRole && event.myRole !== 'OWNER' &&
+            <> · {event.myRole === 'CO_ORGANISER' ? 'Co-organiser' : 'Supervisor access'}</>}
+        </p>
+        <p className="text-sm font-semibold mt-5 text-[#2b5d49] flex gap-2 items-center">
+          {event.myRole === 'SUPERVISOR' ? 'View guest roster' : 'Manage event'}
+          <ArrowRight size={16}/></p>
       </Link>)}
     </div>
   );

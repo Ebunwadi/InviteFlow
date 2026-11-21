@@ -6,7 +6,7 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–10 merged; Sprint 11 guest notification preferences are in
+**Project status:** Sprints 1–11 merged; Sprint 12 event team roles are in
 development on a feature branch. This repository is **not certified for public launch**. See
 the remaining launch gates below.
 
@@ -16,6 +16,7 @@ the remaining launch gates below.
 - Sprint 9 adds email verification, secure password recovery and account-email queueing.
 - Sprint 10 adds event-specific email templates with safe variables, curated layouts, previews and versioned guest invitation emails.
 - Sprint 11 adds verified guest reminders/updates opt-in and self-service unsubscribe; actual reminder scheduling follows later.
+- Sprint 12 adds event-scoped co-organiser and supervisor roles with signed, accepted invitations, revocation and minimal read-only guest rosters.
 - **Every outgoing email type is configurable:** guest confirmation/welcome in the event studio; verification/reset in the account email studio. To prevent automatic email-link scanners from consuming tokens, confirmation requires a deliberate button click after opening the email link.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
@@ -92,6 +93,13 @@ activation. A welcome email includes the RSVP link and a no-login unsubscribe.
 Existing Gmail localhost testing continues to work; no new secrets are required.
 See `docs/SPRINT-11-WALKTHROUGH.md`.
 
+Sprint 12: **Event team** can invite anyone by email, even without a
+registered InviteFlow account. InviteFlow creates a locked pending account,
+queues a configurable team invitation email, and the recipient chooses their
+name and password before accepting. Existing users sign in and accept;
+supervisors only see the read-only invited/accepted guest roster.
+QR check-in is planned for Sprint 13. See `docs/SPRINT-12-WALKTHROUGH.md`.
+
 ## Common commands
 
 ```bash
@@ -145,6 +153,7 @@ See:
 - `docs/SPRINT-09-WALKTHROUGH.md`: account verification and password recovery.
 - `docs/SPRINT-10-WALKTHROUGH.md`: per-event email template editing, safe variables, previews and delivery.
 - `docs/SPRINT-11-WALKTHROUGH.md`: verified guest consent, welcome email and unsubscribe.
+- `docs/SPRINT-12-WALKTHROUGH.md`: team invitations, event RBAC and supervisor roster.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml

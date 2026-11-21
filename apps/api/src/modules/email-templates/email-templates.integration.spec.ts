@@ -70,7 +70,7 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
       venueName: 'Garden Hall',
     });
     const templates = await service.list(owner.id, event.id);
-    expect(templates).toHaveLength(5);
+    expect(templates).toHaveLength(6);
     expect(templates.every(t => !t.isCustom && t.version === 0)).toBe(true);
     await expect(service.list(outsider.id, event.id)).rejects.toThrow(NotFoundException);
     await expect(service.save(outsider.id, event.id, 'INVITATION', {
@@ -226,7 +226,7 @@ describe('Sprint 10 event email templates (PostgreSQL)', () => {
       'Built-in invitation', 'Thank you email', 'Special announcement',
     ]));
     expect(standaloneList.filter(t => t.purpose === 'CUSTOM')).toHaveLength(2);
-    expect(standaloneList.filter(t => t.purpose !== 'CUSTOM')).toHaveLength(5);
+    expect(standaloneList.filter(t => t.purpose !== 'CUSTOM')).toHaveLength(6);
     await expect(service.activate(owner.id, event.id, standalone.id))
       .rejects.toThrow(ConflictException);
     await expect(service.save(owner.id, event.id, 'CUSTOM', {
