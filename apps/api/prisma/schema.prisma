@@ -15,6 +15,9 @@ model User {
   displayName     String    @map("display_name") @db.VarChar(160)
   passwordHash    String    @map("password_hash") @db.VarChar(255)
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  // Provisioned accounts cannot sign in or reset a password until the
+  // recipient explicitly accepts a signed team invite and chooses a password.
+  inviteSetupPending Boolean @default(false) @map("invite_setup_pending")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   sessions        Session[]
@@ -403,6 +406,7 @@ enum EmailTemplatePurpose {
   EVENT_UPDATE
   GUEST_CONFIRMATION
   GUEST_WELCOME
+  TEAM_INVITATION
   CUSTOM
 }
 
@@ -564,9 +568,35 @@ model EventTeamMember {
   event         Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user          User            @relation("TeamMemberUser", fields: [userId], references: [id], onDelete: Cascade)
   invitedBy     User            @relation("TeamInviterUser", fields: [invitedById], references: [id], onDelete: Restrict)
+  emailJobs     TeamInvitationEmailJob[]
 
   @@unique([eventId, userId])
   @@index([userId, status])
   @@index([eventId, status, role])
   @@map("event_team_members")
+}
+
+
+/// Durable team invitation email, frozen event template and recipient.
+/// The raw signed acceptance token is reconstructed only at send time.
+model TeamInvitationEmailJob {
+  id               String              @id @default(uuid())
+  memberId         String              @map("member_id")
+  inviteHash       String              @map("invite_hash") @db.Char(64)
+  recipient        String              @db.VarChar(320)
+  templateSnapshot Json                @map("template_snapshot")
+  status           EmailDeliveryStatus @default(QUEUED)
+  attempts         Int                 @default(0)
+  nextAttemptAt    DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil       DateTime?           @map("lease_until") @db.Timestamptz(6)
+  providerId       String?             @map("provider_id") @db.VarChar(120)
+  errorCode        String?             @map("error_code") @db.VarChar(120)
+  acceptedAt       DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  member           EventTeamMember     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, inviteHash])
+  @@index([status, nextAttemptAt])
+  @@map("team_invitation_email_jobs")
 }
