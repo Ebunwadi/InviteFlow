@@ -42,7 +42,7 @@ export class CheckInController {
   /** Manage-only: read recipient and delivery status, not available to supervisors. */
   @Get('deliveries')
   @EventPermission('MANAGE')
-  deliveries(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+  deliveryHistory(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
     return this.deliveries.list(req.user.id, eventId);
   }
 
