@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import type {
-  PhoneDeliveryReceiptStatus, PhonePassChannel,
+import {
+  Prisma, type PhoneDeliveryReceiptStatus, type PhonePassChannel,
 } from '../../generated/prisma/client';
 
 const E164 = /^\+[1-9]\d{7,14}$/;
@@ -107,56 +107,75 @@ export class TwilioPhoneWebhooksService {
         ['START', 'UNSTOP'].includes(message) ? 'START' : null;
     if (!command) return { processed: false };
     const now = new Date();
+    const messageSid = body.MessageSid ?? body.SmsMessageSid;
+    if (!SID.test(messageSid ?? '')) return { processed: false };
 
-    if (command === 'START') {
-      // Do NOT silently re-enable previously disabled subscriptions.
-      await this.db.phoneChannelSuppression.updateMany({
-        where: { phone, channel, clearedAt: null },
-        data: { clearedAt: now },
+    try {
+      // Durable SID dedup and the consent transition are ONE transaction.
+      // An old retried STOP can never re-suppress after a later START.
+      await this.db.$transaction(async tx => {
+        await tx.twilioInboundEvent.create({
+          data: { messageSid, channel, command },
+        });
+        if (command === 'START') {
+          // START clears the provider block, not the guest's explicit consent.
+          await tx.phoneChannelSuppression.updateMany({
+            where: { phone, channel, clearedAt: null },
+            data: { clearedAt: now },
+          });
+        } else {
+          await this.applyStop(tx, phone, channel, now);
+        }
       });
-      return { processed: true, action: 'START' };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002') {
+        return { processed: false }; // Duplicate provider message delivery.
+      }
+      throw error; // Let Twilio retry if a real DB failure prevented processing.
     }
-
-    await this.suppress(phone, channel, now);
-    return { processed: true, action: 'STOP' };
+    return { processed: true, action: command };
   }
 
   /** Safe to call if Twilio rejects a send with opt-out error 21610. */
   async suppress(phone: string, channel: PhonePassChannel, now = new Date()) {
-    await this.db.$transaction(async tx => {
-      await tx.phoneChannelSuppression.upsert({
-        where: { phone_channel: { phone, channel } },
-        create: { phone, channel, optedOutAt: now },
-        update: { optedOutAt: now, clearedAt: null },
-      });
-      if (channel === 'SMS') {
-        // If WhatsApp consent remains, preserve that channel rather than
-        // withdrawing unrelated permission. Never auto-enable a channel.
-        await tx.guestPhonePreference.updateMany({
-          where: { phone, smsEnabled: true },
-          data: { smsEnabled: false },
-        });
-      } else {
-        await tx.guestPhonePreference.updateMany({
-          where: { phone, whatsappEnabled: true },
-          data: { whatsappEnabled: false },
-        });
-      }
-      // When no channels remain, the subscription is no longer active.
+    await this.db.$transaction(tx => this.applyStop(tx, phone, channel, now));
+  }
+
+  private async applyStop(
+    tx: Prisma.TransactionClient, phone: string,
+    channel: PhonePassChannel, now: Date,
+  ) {
+    await tx.phoneChannelSuppression.upsert({
+      where: { phone_channel: { phone, channel } },
+      create: { phone, channel, optedOutAt: now },
+      update: { optedOutAt: now, clearedAt: null },
+    });
+    if (channel === 'SMS') {
+      // Preserve independently confirmed WhatsApp permission.
       await tx.guestPhonePreference.updateMany({
-        where: {
-          phone, smsEnabled: false, whatsappEnabled: false,
-          status: { in: ['ACTIVE', 'PENDING'] },
-        },
-        data: { status: 'UNSUBSCRIBED', verifiedAt: null },
+        where: { phone, smsEnabled: true },
+        data: { smsEnabled: false },
       });
-      await tx.phonePassDeliveryJob.updateMany({
-        where: { recipient: phone, channel, status: 'QUEUED' },
-        data: {
-          status: 'CANCELLED', leaseUntil: null,
-          errorCode: 'TWILIO_CHANNEL_STOP',
-        },
+    } else {
+      await tx.guestPhonePreference.updateMany({
+        where: { phone, whatsappEnabled: true },
+        data: { whatsappEnabled: false },
       });
+    }
+    await tx.guestPhonePreference.updateMany({
+      where: {
+        phone, smsEnabled: false, whatsappEnabled: false,
+        status: { in: ['ACTIVE', 'PENDING'] },
+      },
+      data: { status: 'UNSUBSCRIBED', verifiedAt: null },
+    });
+    await tx.phonePassDeliveryJob.updateMany({
+      where: { recipient: phone, channel, status: 'QUEUED' },
+      data: {
+        status: 'CANCELLED', leaseUntil: null,
+        errorCode: 'TWILIO_CHANNEL_STOP',
+      },
     });
   }
 
