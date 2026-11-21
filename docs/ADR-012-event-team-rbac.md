@@ -16,11 +16,14 @@ Keep the original `Event.ownerId` as the sole organiser owner. Add
 `EventTeamMember` for separately authenticated, verified accounts with
 per-event CO_ORGANISER or SUPERVISOR roles and PENDING/ACTIVE/REVOKED state.
 
-An owner or co-organiser creates an invitation for a **registered, verified**
-account. Only owners can grant CO_ORGANISER. A signed, seven-day invitation
-is returned once to the inviter; the recipient must sign in and explicitly
-accept it. No role is effective before acceptance. Owner/co can revoke
-allowed members at any time; revoked rights disappear immediately.
+An organiser or co-organiser can invite any email address. InviteFlow
+provisions a non-loginable pending account if the email is unknown and
+queues a signed, seven-day invitation using a versioned, editable email
+template. New recipients choose their own name and Argon2id password on
+the invitation page; email verification and membership activation are
+atomic. Existing recipients sign in and explicitly accept. Only owners
+can grant CO_ORGANISER. No role is effective before acceptance.
+Revocations immediately withdraw event access.
 
 Use `EventAccessGuard` after the existing session guard across all
 event-scoped API controllers. For management routes, only OWNER or
@@ -35,11 +38,12 @@ attempts to access the URL for edit/export routes fail at the API level.
 
 ## Trade-offs
 
-- The recipient must have their own verified InviteFlow account first.
-  This avoids temporary shared passwords and accidental account ownership.
-- Invite links are copied manually. Automatic team-invitation delivery
-  requires a new durable email queue and its own editable template, left
-  as a follow-up rather than sending unsecured ad-hoc SMTP messages.
+- A provisioned account has no usable credentials or API access until
+  the emailed invite is accepted. Its password can only be set by the
+  recipient who proves control of the invited mailbox.
+- Emails use a dedicated durable queue with frozen TEAM_INVITATION
+  template, stale-job suppression, and no raw token in the database;
+  real provider mode does not expose the raw link to the inviter.
 - Role grants are scoped per event. The existing organiser API data model
   remains owner-first and must be supplied the effective owner ID by the
   guard; raw services are never exposed directly to guests.
@@ -68,3 +72,17 @@ attempts to access the URL for edit/export routes fail at the API level.
 A highly interactive scanner that clicks a specific Accept button or
 a stolen recipient session could still act as the recipient; link
 previews alone do not activate membership.
+
+
+## Account provisioning safety
+
+`User.inviteSetupPending` is false for every existing user and true only
+for auto-provisioned invitees. Login, background session reuse and standard
+password reset/verification resends cannot activate the pending account.
+The signed, time-limited invitation authorises creating *only that*
+provisioned account's password and name; it never changes credentials of
+an existing registered user. Password hashing and membership activation
+occur in a serializable transaction, after another explicit button/form
+submission. Merely fetching or executing JavaScript on the emailed URL
+cannot activate it. The security scanner threat is thus avoided for
+ordinary automated link opening.

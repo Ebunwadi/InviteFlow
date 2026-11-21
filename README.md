@@ -93,11 +93,12 @@ activation. A welcome email includes the RSVP link and a no-login unsubscribe.
 Existing Gmail localhost testing continues to work; no new secrets are required.
 See `docs/SPRINT-11-WALKTHROUGH.md`.
 
-Sprint 12: in an event choose **Event team** to invite existing, verified
-InviteFlow users as Co-organiser or Supervisor. Copy a private, 7-day
-invitation URL for them to accept from their own login. Supervisors can only
-see invited/accepted names in a read-only roster. QR check-in is planned for
-Sprint 13. See `docs/SPRINT-12-WALKTHROUGH.md`.
+Sprint 12: **Event team** can invite anyone by email, even without a
+registered InviteFlow account. InviteFlow creates a locked pending account,
+queues a configurable team invitation email, and the recipient chooses their
+name and password before accepting. Existing users sign in and accept;
+supervisors only see the read-only invited/accepted guest roster.
+QR check-in is planned for Sprint 13. See `docs/SPRINT-12-WALKTHROUGH.md`.
 
 ## Common commands
 
