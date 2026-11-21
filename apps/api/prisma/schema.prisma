@@ -108,6 +108,7 @@ model EventSession {
   eligibilities SessionEligibility[]
   rsvpAttendance RsvpSessionAttendance[]
   checkInPasses CheckInPass[]
+  checkInDeliveryJobs CheckInDeliveryJob[]
   checkIns CheckInRecord[]
 
   @@index([eventId, startsAt])
@@ -184,6 +185,7 @@ model GuestParty {
   emailDeliveries EmailDelivery[]
   notificationPreference GuestNotificationPreference?
   checkInPasses CheckInPass[]
+  checkInDeliveryJobs CheckInDeliveryJob[]
 
   @@index([eventId, createdAt])
   @@map("guest_parties")
@@ -413,6 +415,7 @@ enum EmailTemplatePurpose {
   GUEST_CONFIRMATION
   GUEST_WELCOME
   TEAM_INVITATION
+  CHECK_IN_PASS
   CUSTOM
 }
 
@@ -485,6 +488,7 @@ model GuestNotificationPreference {
   updatedAt                DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
   party                    GuestParty                @relation(fields: [partyId], references: [id], onDelete: Cascade)
   emailJobs                GuestNotificationEmailJob[]
+  checkInDeliveryJobs      CheckInDeliveryJob[]
 
   @@index([status, verifiedAt])
   @@map("guest_notification_preferences")
@@ -625,6 +629,7 @@ model CheckInPass {
   session    EventSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   checkIns   CheckInRecord[]
   audit      CheckInAudit[]
+  deliveryJobs CheckInDeliveryJob[]
 
   @@unique([partyId, sessionId])
   @@index([sessionId])
@@ -672,4 +677,38 @@ model CheckInAudit {
   @@index([passId, recordedAt])
   @@index([sessionId, recordedAt])
   @@map("check_in_audits")
+}
+
+
+/// One consent-bound, automatically scheduled QR email per party and session.
+/// No raw guest invitation, QR payload, or fallback code is stored here.
+model CheckInDeliveryJob {
+  id                 String              @id @default(uuid())
+  partyId            String              @map("party_id")
+  sessionId          String              @map("session_id")
+  passId             String              @map("pass_id") @db.Uuid
+  preferenceId       String              @map("preference_id")
+  preferenceVersion  Int                 @map("preference_version")
+  invitationHash     String              @map("invitation_hash") @db.Char(64)
+  recipient          String              @db.VarChar(320)
+  templateSnapshot   Json                @map("template_snapshot")
+  dueAt              DateTime            @map("due_at") @db.Timestamptz(6)
+  status             EmailDeliveryStatus @default(QUEUED)
+  attempts           Int                 @default(0)
+  nextAttemptAt      DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil         DateTime?           @map("lease_until") @db.Timestamptz(6)
+  providerId         String?             @map("provider_id") @db.VarChar(120)
+  errorCode          String?             @map("error_code") @db.VarChar(120)
+  acceptedAt         DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  party              GuestParty          @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  session            EventSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  pass               CheckInPass         @relation(fields: [passId], references: [id], onDelete: Cascade)
+  preference         GuestNotificationPreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+
+  @@unique([partyId, sessionId])
+  @@index([status, nextAttemptAt])
+  @@index([sessionId, status])
+  @@map("check_in_delivery_jobs")
 }
