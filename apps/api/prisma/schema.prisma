@@ -617,6 +617,7 @@ model CheckInPass {
   sessionId  String   @map("session_id")
   nonce      String   @db.VarChar(22)
   qrHash     String   @map("qr_hash") @db.Char(64)
+  invitationHash String @map("invitation_hash") @db.Char(64)
   codeHash   String   @unique @map("code_hash") @db.Char(64)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)

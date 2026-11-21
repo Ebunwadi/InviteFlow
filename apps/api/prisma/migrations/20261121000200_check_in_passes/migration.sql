@@ -7,6 +7,7 @@ CREATE TABLE "check_in_passes" (
   "session_id" TEXT NOT NULL,
   "nonce" VARCHAR(22) NOT NULL,
   "qr_hash" CHAR(64) NOT NULL,
+  "invitation_hash" CHAR(64) NOT NULL,
   "code_hash" CHAR(64) NOT NULL,
   "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updated_at" TIMESTAMPTZ(6) NOT NULL,
