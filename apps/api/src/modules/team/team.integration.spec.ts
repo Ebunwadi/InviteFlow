@@ -224,11 +224,22 @@ describe('Sprint 12 team RBAC — real PostgreSQL', () => {
     const worker = new (await import('./team-invitation.worker')).TeamInvitationWorker(db, provider);
     const spy = jest.spyOn(provider, 'send');
     try {
-      expect(await worker.processNext()).toBe(true);
-      expect(spy).toHaveBeenCalledTimes(1);
-      expect(spy.mock.calls[0][0].to).toBe(newEmail);
-      expect(spy.mock.calls[0][0].text).toContain('/team/accept#token=');
-      expect(spy.mock.calls[0][0].text).toContain('choose a name and password');
+      // Other tests in this suite may have earlier QUEUED team invites.
+      // Drain in queue order until this specific job is processed.
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await worker.processNext();
+        const state = await db.teamInvitationEmailJob.findUniqueOrThrow({
+          where: { id: job.id }, select: { status: true },
+        });
+        if (state.status !== 'QUEUED') break;
+      }
+      const addressed = spy.mock.calls.filter(([email]) => email.to === newEmail);
+      expect(addressed).toHaveLength(1);
+      expect(addressed[0][0].text).toContain('/team/accept#token=');
+      expect(addressed[0][0].text).toContain('choose a name and password');
+      expect((await db.teamInvitationEmailJob.findUniqueOrThrow({
+        where: { id: job.id },
+      })).status).toBe('PREVIEWED');
     } finally { jest.restoreAllMocks(); }
 
     const completed = await team.completeSetup(raw, '  Guest Supervisor  ', 'my-new-passphrase-123');
