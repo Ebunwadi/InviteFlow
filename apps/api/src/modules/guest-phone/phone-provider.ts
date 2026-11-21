@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { twilioWebhookUrl } from './twilio-webhook-signature';
 
 export class PhoneProviderError extends Error {
   constructor(public readonly httpStatus: number | null, code: string) {
@@ -104,7 +105,7 @@ export class PhoneProvider {
           'InviteFlow — ' + input.eventName + ' (' + input.sessionName + ').',
           'Your private event entry pass: ' + input.link,
           'Backup entry code: ' + input.code,
-          'To stop these messages, open your invitation and disable phone notifications.',
+          'Reply STOP to opt out, or use your invitation to update preferences.',
           'Please do not forward your pass.',
         ].join('\n'),
       });
@@ -126,6 +127,9 @@ export class PhoneProvider {
         }),
       });
     }
+    // A per-message callback works even if no Messaging Service is used.
+    // Twilio signs requests to this exact public HTTPS endpoint.
+    fields.StatusCallback = twilioWebhookUrl('status');
     const response = await postTwilio('api.twilio.com',
       '/2010-04-01/Accounts/' + account + '/Messages.json', fields,
       account, token);
