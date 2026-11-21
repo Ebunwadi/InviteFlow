@@ -6,7 +6,7 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–12 merged; Sprint 13 QR gate check-in is in
+**Project status:** Sprints 1–13 merged; Sprint 14 automatic QR emails are in
 development on a feature branch. This repository is **not certified for public launch**. See
 the remaining launch gates below.
 
@@ -18,6 +18,7 @@ the remaining launch gates below.
 - Sprint 11 adds verified guest reminders/updates opt-in and self-service unsubscribe; actual reminder scheduling follows later.
 - Sprint 12 adds email-first co-organiser and supervisor roles with secure onboarding and revocation.
 - Sprint 13 adds guest QR/special-code passes, role-scoped scanning, individual entry and audited corrections.
+- Sprint 14 adds verified, opted-in scheduled 48-hour QR entry pass emails containing a real PNG and backup special code.
 - **Every outgoing email type is configurable:** guest confirmation/welcome in the event studio; verification/reset in the account email studio. To prevent automatic email-link scanners from consuming tokens, confirmation requires a deliberate button click after opening the email link.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
@@ -163,6 +164,7 @@ See:
 - `docs/SPRINT-11-WALKTHROUGH.md`: verified guest consent, welcome email and unsubscribe.
 - `docs/SPRINT-12-WALKTHROUGH.md`: team invitations, event RBAC and supervisor roster.
 - `docs/SPRINT-13-WALKTHROUGH.md`: QR gate passes, fallback codes and individual check-in.
+- `docs/SPRINT-14-WALKTHROUGH.md`: automatic 48-hour QR emails, opt-in and Gmail QA.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml
