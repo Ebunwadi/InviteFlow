@@ -50,11 +50,13 @@ leases are REVIEW, not automatically resent, to avoid duplicate mail.
 4. Create a disposable published event and a session beginning
    **2–3 hours from now**. Invite a guest party and accept the
    invitation for the session.
-5. From that guest's invitation, opt into **Reminders** using your
-   accessible email inbox. Confirm ownership using the verification
-   email. Without that confirmation, NO private QR email is sent.
-6. Edit and save **Guest QR entry pass** in the event email studio,
-   then return to **Gate check-in** as organiser/co-organiser.
+5. **Before verifying the guest's reminder email**, edit and save
+   **Guest QR entry pass** in the organiser's event email studio.
+   The worker freezes the active version as soon as the verified
+   reminder subscription becomes eligible.
+6. From that guest's invitation, opt into **Reminders** using your
+   accessible inbox. Confirm ownership using the verification email.
+   Without that confirmation, NO private QR email is sent.
 7. Within a worker tick, the gate **Scheduled QR pass emails**
    section should show the email job. Refresh the status; it
    should become ACCEPTED when Gmail accepts it.
