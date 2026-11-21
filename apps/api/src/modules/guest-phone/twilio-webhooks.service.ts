@@ -62,19 +62,23 @@ export class TwilioPhoneWebhooksService {
     const errorCode = (next === 'FAILED' || next === 'UNDELIVERED') &&
       /^\d{3,6}$/.test(body.ErrorCode ?? '')
       ? body.ErrorCode : null;
-    const changed = await this.db.phonePassDeliveryJob.updateMany({
-      where: { id: job.id, status: 'ACCEPTED', deliveryState: previous },
-      data: {
-        deliveryState: next, deliveryUpdatedAt: new Date(),
-        deliveryErrorCode: errorCode,
-      },
+    // Receipt and 21610 STOP suppression must commit atomically. Otherwise
+    // a worker crash between the writes would make a callback retry look
+    // like a duplicate while leaving future sends unblocked.
+    const changed = await this.db.$transaction(async tx => {
+      const updated = await tx.phonePassDeliveryJob.updateMany({
+        where: { id: job.id, status: 'ACCEPTED', deliveryState: previous },
+        data: {
+          deliveryState: next, deliveryUpdatedAt: new Date(),
+          deliveryErrorCode: errorCode,
+        },
+      });
+      if (updated.count === 1 && errorCode === '21610') {
+        await this.applyStop(tx, job.recipient, job.channel, new Date());
+      }
+      return updated.count;
     });
-    // Twilio may reject a future message with 21610 even when it did not
-    // forward the original STOP inbound webhook. Treat that as a suppression.
-    if (changed.count === 1 && errorCode === '21610') {
-      await this.suppress(job.recipient, job.channel);
-    }
-    return { processed: changed.count === 1 };
+    return { processed: changed === 1 };
   }
 
   /**
