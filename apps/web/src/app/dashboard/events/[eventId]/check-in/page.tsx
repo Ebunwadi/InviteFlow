@@ -18,6 +18,10 @@ type Lookup = {
   passId: string; partyLabel: string; sessionTitle: string;
   attendees: Attendee[];
 };
+type CheckInDelivery = {
+  id: string; sessionId: string; partyLabel: string; recipient: string;
+  status: string; dueAt: string; acceptedAt: string | null; errorCode: string | null;
+};
 type Admission = { admitted: boolean; alreadyCheckedIn: boolean; checkedAt: string };
 type QRDetection = { rawValue: string };
 type Detector = { detect(video: HTMLVideoElement): Promise<QRDetection[]> };
@@ -27,6 +31,7 @@ type CameraWindow = Window & { BarcodeDetector?: DetectorConstructor };
 /** Event-scoped live entrance screen for owners, co-organisers and supervisors. */
 function GateCheckIn({ eventId }: { eventId: string }) {
   const [data, setData] = useState<SessionList | null>(null);
+  const [deliveries, setDeliveries] = useState<CheckInDelivery[]>([]);
   const [access, setAccess] = useState<TeamAccess | null>(null);
   const [sessionId, setSessionId] = useState('');
   const [credential, setCredential] = useState('');
@@ -57,6 +62,11 @@ function GateCheckIn({ eventId }: { eventId: string }) {
       if (!live) return;
       setData(result); setAccess(role);
       setSessionId(result.sessions[0]?.id || '');
+      if (role.canManage) {
+        void api<CheckInDelivery[]>('/events/' + eventId + '/check-in/deliveries')
+          .then(rows => { if (live) setDeliveries(rows); })
+          .catch(() => { /* Check-in remains usable if email history is unavailable. */ });
+      }
     }).catch(cause => {
       if (live) setError(cause instanceof Error ? cause.message : 'Unable to load gate');
     }).finally(() => { if (live) setLoading(false); });
@@ -278,6 +288,48 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           className={cameraOn ? 'rounded-xl w-full max-w-sm mt-4' : 'hidden'}/>
       </div>
     </section>
+
+    {access?.canManage && <section className="panel p-6 sm:p-8 mt-7">
+      <div className="flex items-start gap-4 justify-between flex-wrap">
+        <div>
+          <p className="eyebrow">Sprint 14 · 48-hour email</p>
+          <h2 className="font-serif text-2xl mt-2">Scheduled QR pass emails</h2>
+        </div>
+        <button className="btn-secondary" type="button"
+          onClick={() => void api<CheckInDelivery[]>(
+            '/events/' + eventId + '/check-in/deliveries',
+          ).then(setDeliveries).catch(cause =>
+            setError(cause instanceof Error ? cause.message : 'Delivery history unavailable')
+          )}>Refresh email status</button>
+      </div>
+      <p className="text-sm text-[#718276] mt-3">
+        Pass emails are queued automatically within 48 hours of each session,
+        only for accepted guests who verified their reminder email.
+        Configure the wording under Event → Email templates → Guest QR entry pass.
+        Provider acceptance does not confirm inbox delivery.
+      </p>
+      {!deliveries.length && <p className="text-sm text-[#718276] mt-4">
+        No pass email jobs yet. These appear once eligible sessions
+        enter their final 48 hours and reminders are enabled.
+      </p>}
+      <div className="mt-4 space-y-3">
+        {deliveries.map(row => <article key={row.id}
+          className="rounded-xl border p-4 text-sm">
+          <div className="flex gap-3 justify-between flex-wrap">
+            <strong>{row.partyLabel}</strong>
+            <span className="font-semibold">{row.status}</span>
+          </div>
+          <p className="text-[#718276] mt-1">{row.recipient}</p>
+          <p className="text-xs text-[#718276] mt-1">
+            {data?.sessions.find(session => session.id === row.sessionId)?.title}
+            {' · '}Release {new Date(row.dueAt).toLocaleString('en-GB')}
+          </p>
+          {row.errorCode && <p className="text-amber-800 mt-2">
+            Delivery needs attention: {row.errorCode}
+          </p>}
+        </article>)}
+      </div>
+    </section>}
 
     {lookup && <section className="panel p-6 sm:p-8 mt-7">
       <div className="flex items-center gap-3">
