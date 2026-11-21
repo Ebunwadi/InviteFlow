@@ -20,6 +20,7 @@ the remaining launch gates below.
 - Sprint 14 adds verified, opted-in scheduled 48-hour QR entry pass emails containing a real PNG and backup special code.
 - Sprint 15 adds organiser-scheduled reminder and event-update campaigns, consent-checked delivery, cancellations and live status.
 - Sprint 16 adds independently verified guest phone opt-in and provider-gated SMS/WhatsApp 48-hour entry-pass link delivery.
+- Sprint 17 adds signed phone-provider callbacks, delivery receipts and STOP/START cross-event suppression.
 - **Every outgoing email type is configurable:** guest confirmation/welcome in the event studio; verification/reset in the account email studio. To prevent automatic email-link scanners from consuming tokens, confirmation requires a deliberate button click after opening the email link.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
@@ -176,6 +177,7 @@ See:
 - `docs/SPRINT-14-WALKTHROUGH.md`: automatic 48-hour QR emails, opt-in and Gmail QA.
 - `docs/SPRINT-15-WALKTHROUGH.md`: scheduled reminder/update campaigns, consent and QA.
 - `docs/SPRINT-16-WALKTHROUGH.md`: verified phone consent and SMS/WhatsApp delivery.
+- `docs/SPRINT-17-WALKTHROUGH.md`: delivery receipts, Twilio callbacks and opt-outs.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml
