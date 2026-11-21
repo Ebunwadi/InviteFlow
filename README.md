@@ -105,9 +105,17 @@ See `docs/SPRINT-12-WALKTHROUGH.md`.
 Sprint 13: guests see session-specific QR and fallback codes within 48 hours
 of the event session. Organisers, co-organisers and supervisors use **Gate
 check-in** to admit individuals and reject duplicate entries. Managers can
-reverse mistaken scans with audited reasons. **Automatic 48-hour email,
-WhatsApp and SMS QR delivery remains a Sprint 14 task.** See
+reverse mistaken scans with audited reasons. See
 `docs/SPRINT-13-WALKTHROUGH.md`.
+
+Sprint 14: a durable worker automatically emails a **real QR PNG**, backup
+special code and accepted attendees, once each accepted session enters its
+final 48 hours. Automatic delivery requires a **verified, opted-in reminder
+email**; unverified contact addresses are never used. Organisers can edit the
+new **Guest QR entry pass** email template and review live delivery status in
+Gate check-in. Automatic SMS and WhatsApp QR sending is **not enabled**;
+verified phone onboarding and provider compliance remain necessary. See
+`docs/SPRINT-14-WALKTHROUGH.md`.
 
 ## Common commands
 
@@ -164,6 +172,7 @@ See:
 - `docs/SPRINT-11-WALKTHROUGH.md`: verified guest consent, welcome email and unsubscribe.
 - `docs/SPRINT-12-WALKTHROUGH.md`: team invitations, event RBAC and supervisor roster.
 - `docs/SPRINT-13-WALKTHROUGH.md`: QR gate passes, fallback codes and individual check-in.
+- `docs/SPRINT-14-WALKTHROUGH.md`: scheduled 48-hour QR email, consent and Gmail QA.
 - `docs/SPRINT-14-WALKTHROUGH.md`: automatic 48-hour QR emails, opt-in and Gmail QA.
 
 Production environment values must be stored **outside Git**. Run
