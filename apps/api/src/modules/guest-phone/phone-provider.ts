@@ -56,6 +56,15 @@ export class PhoneProvider {
     return process.env.PHONE_MESSAGING_MODE === 'twilio';
   }
 
+  channels() {
+    return {
+      sms: this.enabled() && !!process.env.TWILIO_SMS_FROM,
+      whatsapp: this.enabled() &&
+        /^\+[1-9]\d{7,14}$/.test(process.env.TWILIO_WHATSAPP_FROM ?? '') &&
+        /^HX[a-f0-9]{32}$/i.test(process.env.TWILIO_WHATSAPP_PASS_CONTENT_SID ?? ''),
+    };
+  }
+
   async beginVerification(phone: string): Promise<void> {
     const { account, token, verify } = config();
     const response = await postTwilio('verify.twilio.com',
