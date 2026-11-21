@@ -6,7 +6,7 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–15 merged. Sprint 16 verified SMS/WhatsApp pass links are under development. This repository is **not certified for public launch**. See
+**Project status:** Sprints 1–15 merged. Sprint 16 verified phone passes and Sprint 17 provider delivery tracking are open draft PRs; neither is production ready. This repository is **not certified for public launch**. See
 the remaining launch gates below.
 
 ## Features
@@ -177,6 +177,7 @@ See:
 - `docs/SPRINT-14-WALKTHROUGH.md`: automatic 48-hour QR emails, opt-in and Gmail QA.
 - `docs/SPRINT-15-WALKTHROUGH.md`: scheduled reminder/update campaigns, consent and QA.
 - `docs/SPRINT-16-WALKTHROUGH.md`: verified phone consent and SMS/WhatsApp delivery.
+- `docs/SPRINT-17-WALKTHROUGH.md`: signed Twilio callbacks, phone delivery receipts and STOP/START protection.
 - `docs/SPRINT-17-WALKTHROUGH.md`: delivery receipts, Twilio callbacks and opt-outs.
 
 Production environment values must be stored **outside Git**. Run
