@@ -134,7 +134,11 @@ export class PhoneProvider {
       '/2010-04-01/Accounts/' + account + '/Messages.json', fields,
       account, token);
     if (response.status < 200 || response.status >= 300) {
-      throw new PhoneProviderError(response.status, 'PHONE_MESSAGE_NOT_ACCEPTED');
+      // Twilio error 21610 means the recipient blocked messages at the
+      // sender/service level. Propagate only this well-defined opt-out case.
+      const reason = Number(response.result.code) === 21610
+        ? 'TWILIO_RECIPIENT_OPTED_OUT' : 'PHONE_MESSAGE_NOT_ACCEPTED';
+      throw new PhoneProviderError(response.status, reason);
     }
     const sid = response.result.sid;
     if (typeof sid !== 'string' || !/^SM[a-f0-9]{32}$/i.test(sid)) {
