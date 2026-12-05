@@ -1,3 +1,4 @@
+import { displayDateTime } from '@/lib/date-format';
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -391,7 +392,7 @@ function OfflineGate({ eventId }: { eventId: string }) {
         {packageData.manifest.passes.reduce((n, p) => n + p.attendees.length, 0)} attendees
       </p>
       <p className="text-xs text-[#718276]">
-        Expires {new Date(packageData.manifest.expiresAt).toLocaleString('en-GB')}.
+        Expires {displayDateTime(packageData.manifest.expiresAt)}.
         {packageData.manifest.skippedOutdatedPasses > 0 &&
           ' ' + packageData.manifest.skippedOutdatedPasses +
           ' outdated passes excluded — refresh guest links.'}
