@@ -43,8 +43,12 @@ function Roster({ eventId }: { eventId: string }) {
       <UsersRound className="inline-block mr-2 text-[#315c4a]" size={19}/>
       Scan QR passes, enter backup codes and mark individual attendees present
       using the new gate check-in screen.
-      <Link href={'/dashboard/events/' + eventId + '/check-in'}
-        className="btn-primary mt-4">Open gate check-in</Link>
+      <div className="flex flex-wrap gap-2 mt-4">
+        <Link href={'/dashboard/events/' + eventId + '/check-in'}
+          className="btn-primary">Open gate check-in</Link>
+        <Link href={'/dashboard/events/' + eventId + '/check-in/roll-call'}
+          className="btn-secondary">Emergency paper roll call</Link>
+      </div>
     </div>}
     <div className="mt-7 grid gap-3">
       {!parties.length && !error && <p className="text-[#718276]">
