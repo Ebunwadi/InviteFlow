@@ -72,6 +72,7 @@ export class PlanningService {
 
   async createTable(ownerId: string, eventId: string, dto: CreateSeatingTableDto) {
     const event = await this.editable(ownerId, eventId);
+    if (!dto.name.trim()) throw new BadRequestException('Table name is required');
     if (!event.sessions.some(s => s.id === dto.sessionId)) {
       throw new BadRequestException('Session does not belong to this event');
     }
