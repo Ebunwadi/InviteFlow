@@ -32,6 +32,7 @@ export type PublicInvitation = {
     headline: string;
     message: string;
     accentColor: string;
+    layout?: import('@/lib/design').FreeformBlock[];
   };
   sessions: Array<{
     id: string; title: string; startsAt: string; endsAt: string | null;
