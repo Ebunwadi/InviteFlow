@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, CheckCircle2, History, Send, Save } from 'lucide-react';
 import { api } from '@/lib/api';
+import { displayDateTime } from '@/lib/date-format';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { InvitationPreview } from '@/components/invitation-preview';
 import { FreeformDesignEditor } from '@/components/freeform-design-editor';
@@ -282,7 +283,7 @@ function Designer({ eventId }: { eventId: string }) {
         <div className="mt-4 space-y-3">
           {versions.length === 0 && <p className="text-sm text-[#738274]">No published invitation versions yet.</p>}
           {versions.map(version => <div key={version.id} className="border-b pb-3 flex items-center justify-between gap-3 text-sm">
-            <div><strong>Version {version.version}</strong><p className="text-[#879486]">{new Date(version.publishedAt).toLocaleString()}</p></div>
+            <div><strong>Version {version.version}</strong><p className="text-[#879486]">{displayDateTime(version.publishedAt)}</p></div>
             <button type="button" className="underline text-[#315c4a] font-semibold"
               onClick={() => viewPublishedVersion(version)}>Preview</button>
           </div>)}
@@ -295,7 +296,7 @@ function Designer({ eventId }: { eventId: string }) {
           {revisions.length === 0 && <p className="text-sm text-[#738274]">No published-event changes recorded yet.</p>}
           {revisions.map(revision => <div key={revision.id} className="border-b pb-3 text-sm">
             <strong>Revision {revision.revision}</strong> · {revision.action.replace('.', ' ')}
-            <p className="text-[#879486] mt-1">{new Date(revision.createdAt).toLocaleString()}</p>
+            <p className="text-[#879486] mt-1">{displayDateTime(revision.createdAt)}</p>
           </div>)}
         </div>
       </section>
