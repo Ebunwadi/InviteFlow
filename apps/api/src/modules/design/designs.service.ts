@@ -82,9 +82,9 @@ export class DesignsService {
     return this.db.invitationDesign.upsert({
       where: { eventId },
       update: { templateKey: dto.templateKey, headline, message,
-        accentColor: dto.accentColor.toLowerCase(), layout: layout as Prisma.InputJsonValue },
+        accentColor: dto.accentColor.toLowerCase(), layout: layout as unknown as Prisma.InputJsonValue },
       create: { eventId, templateKey: dto.templateKey, headline, message,
-        accentColor: dto.accentColor.toLowerCase(), layout: layout as Prisma.InputJsonValue },
+        accentColor: dto.accentColor.toLowerCase(), layout: layout as unknown as Prisma.InputJsonValue },
     });
   }
 
