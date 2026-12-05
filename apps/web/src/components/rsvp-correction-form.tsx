@@ -1,3 +1,4 @@
+import { displayDateTime } from '@/lib/date-format';
 'use client';
 
 import { useRef, useState, type SubmitEventHandler } from 'react';
@@ -169,7 +170,7 @@ export function RsvpCorrectionForm({
         ? <p className="text-sm text-[#758579] mt-2">No corrections recorded yet.</p>
         : <div className="space-y-3 mt-3">
           {detail.corrections.map(c => <div className="text-sm border rounded-lg p-3" key={c.id}>
-            <strong>Revision {c.revision}</strong> · {new Date(c.recordedAt).toLocaleString()}
+            <strong>Revision {c.revision}</strong> · {displayDateTime(c.recordedAt)}
             <p className="text-[#687b70] mt-1">{c.reason}</p>
           </div>)}
         </div>}
