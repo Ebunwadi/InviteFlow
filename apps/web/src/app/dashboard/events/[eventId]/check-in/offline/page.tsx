@@ -336,7 +336,7 @@ function OfflineGate({ eventId }: { eventId: string }) {
       <ArrowLeft size={16}/> Gate check-in
     </Link>
     <div>
-      <p className="eyebrow">Sprint 20 · Encrypted offline gate</p>
+      <p className="eyebrow">Encrypted offline gate</p>
       <h1 className="font-serif text-4xl mt-2">Offline digital scanning</h1>
       <p className="text-sm mt-3 text-[#718276]">
         Scan and provisionally record guests without a network connection,
