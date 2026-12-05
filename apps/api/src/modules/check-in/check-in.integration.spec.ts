@@ -7,6 +7,7 @@ import { GuestsService } from '../guests/guests.service';
 import { RsvpService } from '../rsvp/rsvp.service';
 import { TeamAccessService } from '../team/team-access.service';
 import { CheckInService } from './check-in.service';
+import { OfflineGateService } from './offline-gate.service';
 
 describe('Sprint 13 QR, special code and individual admissions — PostgreSQL', () => {
   const db = new PrismaService();
@@ -16,6 +17,7 @@ describe('Sprint 13 QR, special code and individual admissions — PostgreSQL', 
   const rsvp = new RsvpService(db, events);
   const access = new TeamAccessService(db);
   const gate = new CheckInService(db, access);
+  const offline = new OfflineGateService(db, access);
   const users: string[] = [];
   const previous = process.env.INVITATION_LINK_SECRET;
 
@@ -137,6 +139,22 @@ describe('Sprint 13 QR, special code and individual admissions — PostgreSQL', 
     await expect(gate.rollCall(supervisor.id, event.id, randomUUID()))
       .rejects.toThrow(NotFoundException);
 
+    // An authenticated snapshot can preload pass hashes for local matching.
+    // It never contains bearer secrets or contact information.
+    const manifest = await offline.manifest(supervisor.id, event.id, ceremony.id);
+    expect(manifest.passes).toHaveLength(1);
+    expect(manifest.passes[0].attendees.map(a => a.name))
+      .toEqual(expect.arrayContaining(['Ada Okafor', 'Plus One']));
+    expect(manifest.passes[0].qrHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(manifest.passes[0].codeHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(manifest.passes[0].attendees.every(a => a.alreadyCheckedIn === false)).toBe(true);
+    const encoded = JSON.stringify(manifest);
+    expect(encoded).not.toContain('private@example.test');
+    expect(encoded).not.toContain(issued.token);
+    await expect(offline.manifest(outsider.id, event.id, ceremony.id))
+      .rejects.toThrow(NotFoundException);
+    await expect(offline.manifest(supervisor.id, event.id, randomUUID()))
+      .rejects.toThrow(NotFoundException);
     const ticket = await gate.guestPasses(issued.token);
     const current = ticket.passes.find(s => s.sessionId === ceremony.id)!;
     const upcoming = ticket.passes.find(s => s.sessionId === later.id)!;
@@ -192,6 +210,9 @@ describe('Sprint 13 QR, special code and individual admissions — PostgreSQL', 
       sessionId: ceremony.id, credential: current.qr!,
     })).attendees.find(a => a.id === plusId)?.checkedAt).toBeNull();
     expect((await gate.sessions(supervisor.id, event.id)).sessions[0].checkedIn).toBe(1);
+    const afterOffline = await offline.manifest(supervisor.id, event.id, ceremony.id);
+    expect(afterOffline.passes[0].attendees.find(a => a.name === 'Ada Okafor')?.alreadyCheckedIn)
+      .toBe(true);
     await expect(gate.admit(supervisor.id, event.id, {
       sessionId: later.id, credential: current.qr!, attendeeId: adaId,
     })).rejects.toThrow(NotFoundException);
