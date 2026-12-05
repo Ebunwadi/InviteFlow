@@ -113,6 +113,7 @@ function EventWorkspace({ eventId }: { eventId: string }) {
         <Link href={`/dashboard/events/${eventId}/team`} className="btn-secondary">Event team</Link>
         <Link href={`/dashboard/events/${eventId}/roster`} className="btn-secondary">Guest roster</Link>
         <Link href={`/dashboard/events/${eventId}/check-in`} className="btn-secondary">Gate check-in</Link>
+        <Link href={`/dashboard/events/${eventId}/operations`} className="btn-secondary">Operations &amp; reports</Link>
         <Link href={`/dashboard/events/${eventId}/analytics`} className="btn-secondary">Analytics &amp; exports</Link>
         <Link href={`/dashboard/events/${eventId}/notifications`} className="btn-secondary">Guest notifications</Link>
         <Link href={`/dashboard/events/${eventId}/email-templates`} className="btn-secondary">

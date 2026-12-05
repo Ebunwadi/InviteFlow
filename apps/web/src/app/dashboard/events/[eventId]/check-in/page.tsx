@@ -268,6 +268,15 @@ function GateCheckIn({ eventId }: { eventId: string }) {
     </Link>
     <p className="eyebrow mt-9">Sprint 13 · Guest entry</p>
     <h1 className="font-serif text-4xl mt-3">Gate check-in</h1>
+    <div className="mt-4 flex flex-wrap gap-3">
+      <Link className="btn-secondary" href={'/dashboard/events/' + eventId + '/check-in/roll-call'}>
+        Emergency paper roll call
+      </Link>
+      {access?.canManage && <Link className="btn-secondary"
+        href={'/dashboard/events/' + eventId + '/operations'}>
+        Message health &amp; reporting
+      </Link>}
+    </div>
     <p className="text-sm text-[#718276] mt-3">
       {data?.eventName} · Scans are linked to the selected session and
       your authenticated team account.

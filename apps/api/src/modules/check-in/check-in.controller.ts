@@ -51,6 +51,15 @@ export class CheckInController {
     return this.service.sessions(req.user.id, eventId);
   }
 
+  /** This endpoint offers no offline check-in authority: printable names only. */
+  @Get('roll-call/:sessionId')
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  rollCall(@Req() req: RequestWithEventAccess,
+    @Param('eventId') eventId: string,
+    @Param('sessionId') sessionId: string) {
+    return this.service.rollCall(req.user.id, eventId, sessionId);
+  }
+
   @Post('lookup')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
