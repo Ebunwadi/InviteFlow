@@ -1,3 +1,4 @@
+import { displayDate } from '@/lib/date-format';
 'use client';
 
 import { useCallback, useEffect, useState, type SubmitEventHandler } from 'react';
@@ -159,7 +160,7 @@ function TeamManagement({ eventId }: { eventId: string }) {
                 {member.needsSetup && ' · awaiting account setup'}
               </span>
               {member.status === 'PENDING' && <span className="block text-xs text-[#718276] mt-1">
-                Expires {new Date(member.expiresAt).toLocaleDateString('en-GB')}
+                Expires {displayDate(member.expiresAt)}
                 {member.emailStatus && ' · Email: ' + member.emailStatus.toLowerCase()}
               </span>}
             </div>
