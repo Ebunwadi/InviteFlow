@@ -59,6 +59,22 @@ self.addEventListener('fetch', event => {
   })());
 });
 self.addEventListener('message', event => {
+  if (event.data?.type === 'PREPARE_ASSETS' &&
+      Array.isArray(event.data.paths)) {
+    event.waitUntil((async () => {
+      const cache = await caches.open(CACHE);
+      for (const path of event.data.paths.slice(0, 100)) {
+        if (typeof path !== 'string') continue;
+        const url = new URL(path, self.location.origin);
+        if (url.origin !== self.location.origin || !staticAsset(url.pathname)) continue;
+        try {
+          const response = await fetch(url.toString(), { cache: 'reload' });
+          if (response.ok && response.type === 'basic') await cache.put(url.toString(), response);
+        } catch { /* Offline prewarm is best effort; user should test the route. */ }
+      }
+    })());
+    return;
+  }
   if (event.data?.type !== 'PREPARE_GATE' ||
       typeof event.data.path !== 'string' ||
       !route(event.data.path)) return;
