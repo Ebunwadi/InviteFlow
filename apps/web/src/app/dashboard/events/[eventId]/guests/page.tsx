@@ -325,7 +325,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
         <strong>Could not load RSVP overview.</strong>
         <p className="mt-2">{summaryError}</p>
         <p className="mt-2">The guest list is still available. Check the API server logs, make sure the
-          Sprint 5 database migration has run, then select Refresh responses.</p>
+          database is available, then select Refresh responses.</p>
       </div>}
       {summary && <div className="space-y-5">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
