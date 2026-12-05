@@ -154,6 +154,61 @@ export class CheckInService {
     return { eventName: event.title, sessions: rows };
   }
 
+  /**
+   * Contact-free emergency roll call. Readable by authorised gate staff, but
+   * it contains NO QR credentials, backup codes, contact details or API
+   * admission capability. Print before a connectivity outage, then reconcile
+   * paper ticks with the normal authenticated pass flow when online.
+   */
+  async rollCall(actorId: string, eventId: string, sessionId: string) {
+    await this.access.require(actorId, eventId, 'ROSTER');
+    const session = await this.db.eventSession.findFirst({
+      where: { id: sessionId, eventId },
+      select: {
+        id: true, title: true, startsAt: true,
+        event: { select: { title: true, status: true } },
+      },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+    const [attending, admitted] = await Promise.all([
+      this.db.rsvpSessionAttendance.findMany({
+        where: {
+          sessionId,
+          attendee: { rsvp: {
+            status: 'ATTENDING', party: { eventId },
+          } },
+        },
+        select: {
+          attendeeId: true,
+          attendee: { select: {
+            fullName: true, isPlusOne: true,
+            rsvp: { select: { party: { select: { label: true } } } },
+          } },
+        },
+        orderBy: { attendee: { fullName: 'asc' } },
+      }),
+      this.db.checkInRecord.findMany({
+        where: { sessionId },
+        select: { attendeeId: true, checkedAt: true },
+      }),
+    ]);
+    const checked = new Map(admitted.map(row => [row.attendeeId, row.checkedAt]));
+    return {
+      eventName: session.event.title,
+      sessionTitle: session.title,
+      sessionStartsAt: session.startsAt,
+      generatedAt: new Date(),
+      eventStatus: session.event.status,
+      guests: attending.map(row => ({
+        attendeeId: row.attendeeId,
+        name: row.attendee.fullName,
+        party: row.attendee.rsvp.party.label,
+        plusOne: row.attendee.isPlusOne,
+        alreadyCheckedAt: checked.get(row.attendeeId) ?? null,
+      })),
+    };
+  }
+
   private async resolvePass(
     tx: Prisma.TransactionClient, eventId: string,
     sessionId: string, credential: string,
