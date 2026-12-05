@@ -19,6 +19,7 @@ function Designer({ eventId }: { eventId: string }) {
   const [versions, setVersions] = useState<DesignPublication[]>([]);
   const [revisions, setRevisions] = useState<EventRevision[]>([]);
   const [previewVersion, setPreviewVersion] = useState<DesignPublication | null>(null);
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
   // Incrementing also handles clicking Preview repeatedly on the same version.
   const [previewScrollRequest, setPreviewScrollRequest] = useState(0);
   const [dirty, setDirty] = useState(false);
@@ -98,7 +99,7 @@ function Designer({ eventId }: { eventId: string }) {
       const saved = await api<DesignPublication>(`/events/${eventId}/design/publish`, { method: 'POST' });
       setLatest(saved); setVersions(existing => [saved, ...existing]);
       setNeedsRepublish(false); setPreviewVersion(null);
-      setNotice(`Invitation version ${saved.version} published. Guest invitation links arrive in Sprint 4.`);
+      setNotice(`Invitation version ${saved.version} published. Issue or refresh each guest's private link from the guest workspace.`);
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Could not publish invitation');
     } finally { setBusy(false); }
@@ -204,9 +205,23 @@ function Designer({ eventId }: { eventId: string }) {
           <span>Viewing saved version {previewVersion?.version} (read-only)</span>
           <button type="button" className="font-semibold underline" onClick={() => setPreviewVersion(null)}>Back to live draft</button>
         </div>}
-        <InvitationPreview key={previewVersion?.id ?? 'working-design'}
-          event={previewEvent} sessions={previewSessions} design={previewDesign}/>
-        <p className="text-center text-sm text-[#829086]">Responsive invitation preview · for organisers only</p>
+        <div className="flex gap-2 items-center justify-center" role="group"
+          aria-label="Preview viewport size">
+          <button type="button" className="btn-secondary" aria-pressed={previewViewport === 'desktop'}
+            onClick={() => setPreviewViewport('desktop')}>Desktop view</button>
+          <button type="button" className="btn-secondary" aria-pressed={previewViewport === 'mobile'}
+            onClick={() => setPreviewViewport('mobile')}>Mobile view</button>
+        </div>
+        <div className={previewViewport === 'mobile'
+          ? 'mx-auto max-w-[390px] rounded-3xl border-[6px] border-[#d8dfd6] overflow-hidden shadow-md'
+          : 'w-full'}>
+          <InvitationPreview key={previewVersion?.id ?? 'working-design'}
+            event={previewEvent} sessions={previewSessions} design={previewDesign}/>
+        </div>
+        <p className="text-center text-sm text-[#829086]">
+          {previewViewport === 'mobile' ? '390px narrow-screen preview' : 'Desktop-width preview'}
+          {' · '}You are viewing a design preview, not the private guest link.
+        </p>
         </div>
       </div>
     </div>
