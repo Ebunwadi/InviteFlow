@@ -1,4 +1,5 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
 import { DesignsService } from './designs.service';
@@ -110,4 +111,57 @@ describe('InviteFlow design publication and event revisions', () => {
     expect((await events.one(owner.id, event.id)).sessions).toHaveLength(1);
     expect(await events.revisions(owner.id, event.id)).toHaveLength(0);
   });
+  it('persists safe freeform design blocks and preserves immutable publications', async () => {
+    const tag = randomUUID();
+    const owner = await db.user.create({ data: {
+      email: 'freeform-' + tag + '@example.test',
+      displayName: 'Canvas Organiser', passwordHash: 'test-fixture',
+    } });
+    owners.push(owner.id);
+    const event = await events.create(owner.id, {
+      title: 'A Freeform Wedding', type: 'WEDDING', timezone: 'Europe/London',
+    });
+    await events.createSession(owner.id, event.id, {
+      title: 'Ceremony', startsAt: new Date(Date.now() + 7 * 86400_000).toISOString(),
+    });
+    await events.publish(owner.id, event.id);
+    const block = {
+      id: randomUUID(), type: 'HEADING' as const,
+      content: '<script>alert("not executable")</script>',
+      x: 10, y: 15, w: 80, h: 15, fontSize: 43,
+      font: 'serif' as const, align: 'center' as const,
+      color: '#315c4a', rotation: 0,
+    };
+    const draft = {
+      templateKey: 'modern' as const, headline: 'Our wedding',
+      message: 'Come celebrate our special day', accentColor: '#315c4a',
+      layout: [block],
+    };
+    await designs.save(owner.id, event.id, draft);
+    const version1 = await designs.publish(owner.id, event.id);
+    const snapshot1 = version1.snapshot as { design: { layout: typeof draft.layout } };
+    expect(snapshot1.design.layout).toEqual(draft.layout);
+    const updated = { ...draft, layout: [{ ...block, x: 30, rotation: 15 }] };
+    await designs.save(owner.id, event.id, updated);
+    expect((await designs.editor(owner.id, event.id)).needsRepublish).toBe(true);
+    const version2 = await designs.publish(owner.id, event.id);
+    const snapshot2 = version2.snapshot as { design: { layout: typeof draft.layout } };
+    expect(snapshot2.design.layout[0].x).toBe(30);
+    expect((await designs.publication(owner.id, event.id, 1)).snapshot)
+      .toEqual(version1.snapshot);
+    expect((await designs.publication(owner.id, event.id, 2)).snapshot)
+      .toEqual(version2.snapshot);
+
+    await expect(designs.save(owner.id, event.id, {
+      ...draft, layout: [{ ...block, x: 99, w: 30 }],
+    })).rejects.toThrow(BadRequestException);
+    await expect(designs.save(owner.id, event.id, {
+      ...draft, layout: [{ ...block, id: randomUUID(),
+        type: 'IMAGE', content: 'https://other-site.example/image.svg' }],
+    })).rejects.toThrow(BadRequestException);
+    await expect(designs.save(owner.id, event.id, {
+      ...draft, layout: [block, block],
+    })).rejects.toThrow(BadRequestException);
+  });
+
 });
