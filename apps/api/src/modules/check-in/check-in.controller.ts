@@ -8,6 +8,7 @@ import { SessionGuard } from '../auth/session.guard';
 import { EventAccessGuard, EventPermission } from '../team/event-access.guard';
 import type { RequestWithEventAccess } from '../team/event-access.guard';
 import { CheckInService } from './check-in.service';
+import { OfflineGateService } from './offline-gate.service';
 import { CheckInDeliveryService } from './check-in-delivery.service';
 import {
   GuestPassRequestDto, LookUpCheckInDto,
@@ -37,6 +38,7 @@ export class CheckInController {
   constructor(
     private readonly service: CheckInService,
     private readonly deliveries: CheckInDeliveryService,
+    private readonly offline: OfflineGateService,
   ) {}
 
   /** Manage-only: read recipient and delivery status, not available to supervisors. */
@@ -58,6 +60,18 @@ export class CheckInController {
     @Param('eventId') eventId: string,
     @Param('sessionId') sessionId: string) {
     return this.service.rollCall(req.user.id, eventId, sessionId);
+  }
+
+  /** Authenticated, contact-free hashed-pass manifest. Never cache in proxies. */
+  @Get('offline-manifest/:sessionId')
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  offlineManifest(@Req() req: RequestWithEventAccess,
+    @Param('eventId') eventId: string,
+    @Param('sessionId') sessionId: string,
+    @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    return this.offline.manifest(req.user.id, eventId, sessionId);
   }
 
   @Post('lookup')
