@@ -26,6 +26,10 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [rsvpFilter, setRsvpFilter] = useState('ALL');
+  const [duplicateOnly, setDuplicateOnly] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // RSVP summary is independently loaded: a failure must never hide the
   // guest list or silently suppress the entire RSVP overview panel.
@@ -188,6 +192,57 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
+  // Duplicate signals are advisory: shared surnames and household email
+  // addresses may be legitimate. Never merge or delete parties automatically.
+  const byKey = new Map<string, string[]>();
+  for (const party of parties) {
+    const keys = new Set<string>();
+    if (party.contactEmail) keys.add('email:' + party.contactEmail.trim().toLowerCase());
+    if (party.contactPhone) keys.add('phone:' + party.contactPhone.replace(/\D/g, ''));
+    for (const guest of party.guests) keys.add('name:' + guest.fullName.trim().toLowerCase());
+    for (const key of keys) {
+      const list = byKey.get(key) ?? [];
+      list.push(party.id); byKey.set(key, list);
+    }
+  }
+  const duplicated = new Set([...byKey.values()]
+    .filter(ids => ids.length > 1).flat());
+  const filtered = parties.filter(party => {
+    const query = search.trim().toLowerCase();
+    if (query && ![party.label, party.contactEmail ?? '', party.contactPhone ?? '',
+      ...party.guests.map(guest => guest.fullName)]
+      .some(value => value.toLowerCase().includes(query))) return false;
+    if (duplicateOnly && !duplicated.has(party.id)) return false;
+    const status = summary?.parties.find(item => item.id === party.id)?.status ?? 'PENDING';
+    return rsvpFilter === 'ALL' || status === rsvpFilter;
+  });
+  const selected = filtered.filter(p => selectedIds.includes(p.id));
+
+  async function bulkLinks() {
+    if (!selected.length || selected.length > 25 || !event ||
+        event.status !== 'PUBLISHED') return;
+    if (!window.confirm('Create/retrieve private links for ' + selected.length +
+      ' selected parties? Links are invitation credentials; handle them privately.')) return;
+    setBusy(true); setError(''); setNotice('');
+    const tokens: Record<string, string> = {};
+    const failures: string[] = [];
+    try {
+      // Sequential requests avoid sudden load and keep failed parties visible.
+      for (const party of selected) {
+        try {
+          const issued = await api<InvitationIssueResult>(
+            '/events/' + eventId + '/guest-parties/' + party.id + '/issue',
+            { method: 'POST' },
+          );
+          tokens[party.id] = issued.token;
+        } catch { failures.push(party.label); }
+      }
+      setLinkTokens(old => ({ ...old, ...tokens }));
+      setNotice(Object.keys(tokens).length + ' private links ready. Copy each to share.');
+      if (failures.length) setError('Could not issue links for: ' + failures.join(', '));
+    } finally { setBusy(false); }
+  }
+
   if (loading) return <p className="shell py-20" role="status">Loading guests…</p>;
   if (!event) return <p className="shell py-20 text-red-700" role="alert">{error || 'Event unavailable'}</p>;
   const archived = event.status === 'ARCHIVED';
@@ -201,6 +256,10 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
         <p className="text-[#718276] mt-3">Invite families or individuals, control seats and choose eligible sessions.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
+        <Link href={`/dashboard/events/${eventId}/planning`}
+          className="btn-secondary inline-flex items-center gap-2">
+          Seating &amp; RSVP questions <ArrowUpRight size={16}/>
+        </Link>
         <Link href={`/dashboard/events/${eventId}/analytics`}
           className="btn-secondary inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#31674f] focus-visible:ring-offset-2"
           aria-label="Open event analytics, CSV exports and RSVP corrections">
@@ -288,11 +347,55 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
       </div>}
     </section>
     <section className="mt-10">
-      <h2 className="font-serif text-2xl">Guest parties ({parties.length})</h2>
-      <p className="text-sm text-[#728274] mt-2">Private links reveal only the named party and the sessions they are invited to.</p>
+      <h2 className="font-serif text-2xl">Guest parties ({filtered.length} of {parties.length})</h2>
+      <p className="text-sm text-[#728274] mt-2">
+        Search guests, check RSVP responses and review possible duplicates before sending.
+      </p>
+      <div className="panel p-4 mt-5 space-y-3 print:hidden">
+        <div className="grid md:grid-cols-[1fr_180px_auto] gap-3 items-end">
+          <label className="label">Search guest, party or contact
+            <input className="input mt-2" value={search} onChange={e => setSearch(e.target.value)}
+              placeholder="Name, email or number"/>
+          </label>
+          <label className="label">RSVP status
+            <select className="input mt-2" value={rsvpFilter}
+              onChange={e => setRsvpFilter(e.target.value)}>
+              <option value="ALL">All responses</option>
+              <option value="ATTENDING">Attending</option>
+              <option value="DECLINED">Declined</option>
+              <option value="PENDING">Awaiting response</option>
+            </select>
+          </label>
+          <label className="flex gap-2 items-center text-sm pb-3">
+            <input type="checkbox" checked={duplicateOnly}
+              onChange={e => setDuplicateOnly(e.target.checked)}/>
+            Possible duplicates ({duplicated.size})
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-3 items-center">
+          <label className="flex gap-2 items-center text-sm">
+            <input type="checkbox" checked={filtered.length > 0 &&
+              filtered.every(p => selectedIds.includes(p.id))}
+              onChange={e => setSelectedIds(old => e.target.checked
+                ? [...new Set([...old, ...filtered.map(p => p.id)])]
+                : old.filter(id => !filtered.some(p => p.id === id)))}/>
+            Select all shown
+          </label>
+          <span className="text-xs text-[#718276]">{selected.length} selected in this view</span>
+          {event.status === 'PUBLISHED' && <button className="btn-secondary" type="button"
+            disabled={busy || selected.length === 0 || selected.length > 25}
+            onClick={() => void bulkLinks()}>
+            Generate selected invitation links (max 25)
+          </button>}
+        </div>
+        <p className="text-xs text-[#718276]">
+          Possible duplicates are only suggestions based on shared names or contact details.
+          Verify before removing anything. Selected links remain private on this screen.
+        </p>
+      </div>
       {parties.length === 0 && <div className="panel p-8 mt-5 text-[#718276]">No guests yet. Add your first family or individual above.</div>}
       <div className="grid gap-5 mt-5">
-        {parties.map(party => {
+        {filtered.map(party => {
           const token = linkTokens[party.id];
           const active = !!party.invitation && !party.invitation.revokedAt;
           const rsvp = summary?.parties.find(item => item.id === party.id);
@@ -301,7 +404,20 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
           return <article key={party.id} className="panel p-6 space-y-4">
             <div className="flex flex-wrap justify-between items-start gap-4">
               <div>
-                <h3 className="font-serif text-2xl">{party.label}</h3>
+                <div className="flex flex-wrap gap-3 items-center">
+                  <label className="flex gap-2 items-center text-xs text-[#718276]">
+                    <input type="checkbox" checked={selectedIds.includes(party.id)}
+                      aria-label={'Select ' + party.label}
+                      onChange={e => setSelectedIds(old => e.target.checked
+                        ? [...new Set([...old, party.id])]
+                        : old.filter(id => id !== party.id))}/>
+                    Select
+                  </label>
+                  <h3 className="font-serif text-2xl">{party.label}</h3>
+                  {duplicated.has(party.id) && <span className="text-xs text-amber-800">
+                    Possible duplicate — review
+                  </span>}
+                </div>
                 <p className="text-sm text-[#708176] mt-1">{party.guests.map(g => g.fullName).join(', ')}</p>
                 {rsvp && <p className="text-sm mt-2 font-semibold text-[#396d52]">
                   RSVP: {rsvp.status === 'PENDING' ? 'Awaiting response'
