@@ -27,7 +27,9 @@ const nextConfig: NextConfig = {
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        // Same-origin camera is required for authenticated gate scanners.
+        // Microphone and geolocation remain disabled across the app.
+        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
       ] },
       // Secret invitation tokens appear in the route segment. Prevent
       // referrer leakage, indexing and accidental cache storage.

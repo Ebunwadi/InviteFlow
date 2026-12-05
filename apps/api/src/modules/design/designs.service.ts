@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
-import type { SaveDesignDto } from './dto/save-design.dto';
+import type { FreeformBlockDto, SaveDesignDto } from './dto/save-design.dto';
 
 /** Built-in template catalogue, not user-supplied markup or executable CSS. */
 export const INVITATION_TEMPLATES = [
@@ -33,12 +33,14 @@ export class DesignsService {
       ? {
           templateKey: design.templateKey, headline: design.headline,
           message: design.message, accentColor: design.accentColor,
+          layout: design.layout ?? [],
         }
       : {
           templateKey: 'botanical',
           headline: event.title,
           message: event.description || 'We would be delighted to celebrate with you.',
           accentColor: '#315c4a',
+          layout: [],
         };
     return {
       design: editableDesign,
@@ -57,12 +59,52 @@ export class DesignsService {
     const headline = dto.headline.trim();
     const message = dto.message.trim();
     if (headline.length < 3 || message.length < 5) throw new BadRequestException('Complete the invitation headline and message');
-    // No HTML/CSS from users: React always escapes these strings.
+    const layout = dto.layout ?? [];
+    if (new Set(layout.map(b => b.id)).size !== layout.length) {
+      throw new BadRequestException('Each design block needs a unique ID');
+    }
+    // Prevent unbounded binary blobs or executable content in published pages.
+    if (JSON.stringify(layout).length > 850_000 ||
+        layout.filter(b => b.type === 'IMAGE').length > 6) {
+      throw new BadRequestException('Maximum six small images and 850 KB per design');
+    }
+    for (const block of layout) {
+      if (block.x + block.w > 100 || block.y + block.h > 100) {
+        throw new BadRequestException('Design blocks must fit inside the canvas');
+      }
+      if (block.type === 'IMAGE') {
+        this.assertSafeImage(block);
+      } else if (block.content.length > 1200) {
+        throw new BadRequestException('Text cannot exceed 1200 characters');
+      }
+    }
+    // React escapes plain text; no HTML, external URLs or arbitrary CSS.
     return this.db.invitationDesign.upsert({
       where: { eventId },
-      update: { templateKey: dto.templateKey, headline, message, accentColor: dto.accentColor.toLowerCase() },
-      create: { eventId, templateKey: dto.templateKey, headline, message, accentColor: dto.accentColor.toLowerCase() },
+      update: { templateKey: dto.templateKey, headline, message,
+        accentColor: dto.accentColor.toLowerCase(), layout: layout as unknown as Prisma.InputJsonValue },
+      create: { eventId, templateKey: dto.templateKey, headline, message,
+        accentColor: dto.accentColor.toLowerCase(), layout: layout as unknown as Prisma.InputJsonValue },
     });
+  }
+
+  private assertSafeImage(block: FreeformBlockDto) {
+    const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(block.content);
+    if (!match || block.content.length > 160_000) {
+      throw new BadRequestException('Images must be small PNG, JPEG or WebP files');
+    }
+    const bytes = Buffer.from(match[2], 'base64');
+    if (!bytes.length || bytes.length > 110_000) {
+      throw new BadRequestException('Maximum 110 KB per design image');
+    }
+    const mime = match[1];
+    const valid = mime === 'png'
+      ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      : mime === 'jpeg'
+        ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+        : bytes.subarray(0, 4).toString() === 'RIFF' &&
+          bytes.subarray(8, 12).toString() === 'WEBP';
+    if (!valid) throw new BadRequestException('Invalid image content');
   }
 
   /** Produce a full, immutable content + design snapshot in one transaction. */
@@ -100,6 +142,7 @@ export class DesignsService {
         design: {
           templateKey: event.design.templateKey, headline: event.design.headline,
           message: event.design.message, accentColor: event.design.accentColor,
+          layout: event.design.layout ?? [],
         },
       };
       return tx.designPublication.create({

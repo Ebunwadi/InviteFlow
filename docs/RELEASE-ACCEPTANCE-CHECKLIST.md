@@ -1,7 +1,8 @@
 # InviteFlow — Full Release Acceptance Test Checklist
 
-Use this after Sprint 19 is merged and before accepting real public
-event guests. Record **date, environment, test user, expected/actual
+Use this after Sprint 20 is merged and before accepting real public
+event guests. See `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md` for
+step-by-step manual acceptance cases covering Sprints 1–20. Record **date, environment, test user, expected/actual
 result and evidence** for failures. Do not paste private invitation
 tokens or credentials into bug reports. Use a disposable event and
 test phone numbers/mailboxes you control.
@@ -152,6 +153,33 @@ test phone numbers/mailboxes you control.
   and environment secret rotation procedure.
 - [ ] Conduct dependency/security scan and manual threat review.
 - [ ] Obtain final release sign-off and document known limitations.
+
+## 11. Sprint 20 advanced feature checks (mandatory)
+
+- [ ] Browser camera permission policy permits same-origin scanning over HTTPS.
+- [ ] Prepare a 48h-limited offline roster with a separate 12+ character
+  passphrase, close page, disconnect and reopen the cached route.
+- [ ] Wrong passphrase cannot decrypt stored guest/credential data.
+- [ ] Valid QR and manually entered special codes match only eligible guests.
+- [ ] Offline scans are provisional, survive browser restarts and synchronize
+  via the normal authenticated live check-in API.
+- [ ] Two disconnected devices scanning the same guest do not create
+  duplicate central admissions after they synchronize.
+- [ ] Revoke an invitation while a device is offline; the server rejects it
+  during reconciliation.
+- [ ] Expired manifests block new local scans but keep pending scans
+  available for safe reconciliation and device wipe.
+- [ ] Drag, resize, reorder, rotate and style invitation blocks.
+- [ ] Upload bounded PNG/JPG/WebP images; reject SVG and oversized input.
+- [ ] Reopen saved freeform draft, publish v2, verify v1 immutable.
+- [ ] EMAIL_SAFE_RETRY_ENABLED=false prevents automatic REVIEW replay.
+- [ ] With opt-in and Resend, fresh ambiguous sends use the same stable
+  idempotency key inside 20h, never sending duplicates.
+- [ ] Gmail, Twilio/WhatsApp, expired idempotency windows, older jobs
+  missing firstAttemptAt and invalid Resend 409/422 stay manual REVIEW.
+- [ ] Test real mail provider 24h idempotency behaviour in staging.
+- [ ] Confirm all critical cases in
+  docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md have a recorded PASS.
 
 ## Exit criteria
 

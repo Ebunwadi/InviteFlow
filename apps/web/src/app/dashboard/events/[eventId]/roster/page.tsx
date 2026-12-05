@@ -48,6 +48,8 @@ function Roster({ eventId }: { eventId: string }) {
           className="btn-primary">Open gate check-in</Link>
         <Link href={'/dashboard/events/' + eventId + '/check-in/roll-call'}
           className="btn-secondary">Emergency paper roll call</Link>
+        <Link href={'/dashboard/events/' + eventId + '/check-in/offline'}
+          className="btn-secondary">Encrypted offline scanner</Link>
       </div>
     </div>}
     <div className="mt-7 grid gap-3">

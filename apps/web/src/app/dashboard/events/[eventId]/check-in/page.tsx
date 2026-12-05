@@ -272,6 +272,9 @@ function GateCheckIn({ eventId }: { eventId: string }) {
       <Link className="btn-secondary" href={'/dashboard/events/' + eventId + '/check-in/roll-call'}>
         Emergency paper roll call
       </Link>
+      <Link className="btn-primary" href={'/dashboard/events/' + eventId + '/check-in/offline'}>
+        Offline digital scanner
+      </Link>
       {access?.canManage && <Link className="btn-secondary"
         href={'/dashboard/events/' + eventId + '/operations'}>
         Message health &amp; reporting

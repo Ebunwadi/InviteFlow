@@ -6,7 +6,7 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–18 merged; Sprint 19 final feature/launch-readiness work is under review. This repository is **not certified for public launch**. Complete `docs/RELEASE-ACCEPTANCE-CHECKLIST.md` before any live event. Real Twilio phone delivery has not been staging-tested and is disabled by default.
+**Project status:** Sprints 1–19 merged; Sprint 20 advanced features are under review. This repository is **not certified for public launch**. Complete `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md` before a real event. Real Twilio delivery and automatic Resend REVIEW recovery are disabled by default.
 
 ## Features
 
@@ -22,6 +22,7 @@ monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 - Sprint 17 adds signed phone-provider callbacks, delivery receipts and STOP/START cross-event suppression.
 - Sprint 18 adds searchable/filtered guest lists, duplicate review, bulk link generation, session seating plans, custom RSVP questions and CSV exports.
 - Sprint 19 adds an organiser-only delivery health dashboard, controlled retry for definitively failed invitation emails, contact-free emergency paper roll call, operational CSV exports and mobile/desktop design previews.
+- Sprint 20 adds encrypted offline QR-code scanning and later server-verification sync, a bounded free-position drag-and-drop invitation studio, and opt-in Resend-idempotent recovery for uncertain emails.
 - **Every outgoing email type is configurable:** guest confirmation/welcome in the event studio; verification/reset in the account email studio. To prevent automatic email-link scanners from consuming tokens, confirmation requires a deliberate button click after opening the email link.
 - Multi-event management: event type, time zone, sessions, venues and publishing.
 - Versioned invitation designs and private, revocable invitation URLs.
@@ -181,7 +182,9 @@ See:
 - `docs/SPRINT-17-WALKTHROUGH.md`: signed Twilio callbacks, phone delivery receipts and STOP/START protection.
 - `docs/SPRINT-18-WALKTHROUGH.md`: seating, RSVP questions, guest list enhancements and testing.
 - `docs/SPRINT-19-WALKTHROUGH.md`: operations, emergency roll call and release feature freeze.
-- `docs/RELEASE-ACCEPTANCE-CHECKLIST.md`: comprehensive staging and pre-deployment testing plan.
+- `docs/RELEASE-ACCEPTANCE-CHECKLIST.md`: top-level release acceptance gates.
+- `docs/SPRINT-20-WALKTHROUGH.md`: offline scanner, freeform canvas and Resend retry architecture.
+- `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md`: exact end-to-end manual test cases for all 20 sprints.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml

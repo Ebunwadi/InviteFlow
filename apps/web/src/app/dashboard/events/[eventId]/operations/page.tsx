@@ -174,9 +174,10 @@ function Operations({ eventId }: { eventId: string }) {
     <section className="panel p-6 space-y-5">
       <h2 className="font-serif text-2xl">Exceptions to investigate</h2>
       <p className="text-sm text-[#718276]">
-        Never automatically retry uncertain (REVIEW) sends, or phone messages
-        that could already have been delivered. First reconcile with the provider.
-        Only definitely failed invitation emails offer a controlled retry.
+        Only configured Resend email jobs may automatically retry uncertain
+        sends inside a short, provider-deduplicated window using the original
+        idempotency key. Gmail and ambiguous phone sends require provider
+        reconciliation. Definitively failed invitations can still be retried manually.
       </p>
       {!report.issues.length && <p className="text-sm text-[#315c4a] flex gap-2 items-center">
         <ShieldCheck size={18}/> No recent recorded failures or uncertain outcomes.

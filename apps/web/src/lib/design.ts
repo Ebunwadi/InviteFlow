@@ -2,8 +2,20 @@ import type { EventDetail, EventSession } from '@/lib/events';
 
 /** Server persists only these structured fields, never executable HTML/CSS. */
 export type TemplateKey = 'botanical' | 'modern' | 'evening';
+export type FreeformBlock = {
+  id: string;
+  type: 'HEADING' | 'TEXT' | 'DATE' | 'VENUE' | 'IMAGE' | 'ORNAMENT';
+  content: string;
+  x: number; y: number; w: number; h: number;
+  fontSize: number;
+  font: 'serif' | 'sans';
+  align: 'left' | 'center' | 'right';
+  color: string;
+  rotation: number;
+};
 export type InvitationDraft = {
   templateKey: TemplateKey; headline: string; message: string; accentColor: string;
+  layout?: FreeformBlock[];
 };
 export interface DesignEditorResponse {
   design: InvitationDraft;

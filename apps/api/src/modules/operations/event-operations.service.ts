@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { TeamAccessService } from '../team/team-access.service';
 import { safeCsv } from '../planning/planning.service';
+import { deliveryMode } from '../delivery/email-provider';
 
 type Channel = 'INVITATION_EMAIL' | 'PASS_EMAIL' | 'CAMPAIGN_EMAIL' | 'SMS' | 'WHATSAPP';
 type Issue = {
@@ -165,6 +166,8 @@ export class EventOperationsService {
         campaigns: process.env.EMAIL_WORKER_ENABLED === 'true',
         phone: process.env.PHONE_WORKER_ENABLED === 'true' &&
           process.env.PHONE_MESSAGING_MODE === 'twilio',
+        safeResendRetry: deliveryMode() === 'resend' &&
+          process.env.EMAIL_SAFE_RETRY_ENABLED === 'true',
       },
     };
   }
