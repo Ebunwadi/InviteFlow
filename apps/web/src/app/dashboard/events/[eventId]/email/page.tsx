@@ -1,3 +1,4 @@
+import { displayDateTime } from '@/lib/date-format';
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -190,7 +191,7 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
               {recent && <p className="text-sm mt-2">
                 <strong>{emailStatusDescriptions[recent.status]}</strong>
                 <span className="text-xs text-[#829084] ml-2">
-                  {new Date(recent.createdAt).toLocaleString()}
+                  {displayDateTime(recent.createdAt)}
                 </span>
               </p>}
               {recent?.errorCode && <p className="text-xs text-amber-800 mt-1">
@@ -234,7 +235,7 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
             <td className="py-3 pr-3">{job.recipient}</td>
             <td className="py-3 pr-3">{emailStatusDescriptions[job.status]}</td>
             <td className="py-3 pr-3">{job.attempts}</td>
-            <td className="py-3">{new Date(job.createdAt).toLocaleString()}</td>
+            <td className="py-3">{displayDateTime(job.createdAt)}</td>
           </tr>)}</tbody>
         </table>
         {!deliveries.length && <p className="py-5 text-[#708176]">No email requests yet.</p>}
