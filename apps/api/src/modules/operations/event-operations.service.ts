@@ -161,8 +161,8 @@ export class EventOperationsService {
       issues: issueList, sessions: sessionAttendance,
       workerConfiguration: {
         email: process.env.EMAIL_WORKER_ENABLED === 'true',
-        passEmail: process.env.CHECKIN_WORKER_ENABLED === 'true',
-        campaigns: process.env.CAMPAIGN_WORKER_ENABLED === 'true',
+        passEmail: process.env.EMAIL_WORKER_ENABLED === 'true',
+        campaigns: process.env.EMAIL_WORKER_ENABLED === 'true',
         phone: process.env.PHONE_WORKER_ENABLED === 'true' &&
           process.env.PHONE_MESSAGING_MODE === 'twilio',
       },
