@@ -137,14 +137,12 @@ export function FreeformDesignEditor({
               onChange={e => {
                 const val = Number(e.target.value);
                 if (!Number.isFinite(val)) return;
-                const n = Math.max(key === 'w' || key === 'h' ? 1 : 0,
-                  Math.min(100, val));
-                const patch = { [key]: n } as Partial<FreeformBlock>;
-                if (key === 'x') patch.w = Math.min(selected.w, 100 - n);
-                if (key === 'y') patch.h = Math.min(selected.h, 100 - n);
-                if (key === 'w') patch.w = Math.min(n, 100 - selected.x);
-                if (key === 'h') patch.h = Math.min(n, 100 - selected.y);
-                change(patch);
+                const max = key === 'x' ? 100 - selected.w :
+                  key === 'y' ? 100 - selected.h :
+                  key === 'w' ? 100 - selected.x : 100 - selected.y;
+                const min = key === 'w' || key === 'h' ? 1 : 0;
+                const n = Math.max(min, Math.min(max, val));
+                change({ [key]: n } as Partial<FreeformBlock>);
               }}/>
           </label>)}
       </div>
