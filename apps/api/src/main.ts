@@ -12,7 +12,7 @@ import { requestLogging } from './observability/request-logging';
 async function bootstrap(): Promise<void> {
   // Validate before accepting requests or establishing DB connections.
   validateRuntimeConfig();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.enableShutdownHooks(); // Allow graceful SIGTERM shutdown in containers.
   app.setGlobalPrefix('api/v1');
   app.use(helmet());
