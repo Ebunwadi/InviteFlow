@@ -92,9 +92,10 @@ function OfflineGate({ eventId }: { eventId: string }) {
       setError('This browser does not support offline service workers'); return;
     }
     try {
-      await navigator.serviceWorker.ready;
-      // Ask the worker to cache ONLY this gate route, not private API responses.
-      navigator.serviceWorker.controller?.postMessage({
+      const registration = await navigator.serviceWorker.ready;
+      // An active service worker may not yet control the first page load.
+      // Message it directly to cache the offline route and bundled assets.
+      registration.active?.postMessage({
         type: 'PREPARE_GATE', path: window.location.pathname,
       });
       const paths = new Set<string>();
@@ -103,7 +104,9 @@ function OfflineGate({ eventId }: { eventId: string }) {
           const url = el.getAttribute('src') || el.getAttribute('href');
           if (url) paths.add(url);
         });
-      await Promise.allSettled([...paths].map(url => fetch(url, { cache: 'reload' })));
+      registration.active?.postMessage({
+        type: 'PREPARE_ASSETS', paths: [...paths],
+      });
       setNotice('Offline page assets requested for caching. Test in airplane mode before event day.');
     } catch {
       setError('Could not prepare the offline application shell');
