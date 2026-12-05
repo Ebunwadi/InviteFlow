@@ -2,8 +2,12 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { PrismaService } from '../../database/prisma.service';
 import { hashInvitationToken, invitationToken } from '../guests/invitation-token';
 import {
-  EmailProvider, EmailProviderError, invitationEmail, publicInvitationUrl,
+  EmailProvider, EmailProviderError, invitationEmail, publicInvitationUrl, deliveryMode,
 } from './email-provider';
+import {
+  RESEND_RECOVERABLE_CODES, SAFE_RESEND_WINDOW_MS,
+  safeResendRecovery,
+} from './safe-resend-recovery';
 import {
   renderEventEmail, templateFromSnapshot,
 } from '../email-templates/email-template-renderer';
@@ -36,22 +40,57 @@ export class EmailWorkerService implements OnModuleInit, OnModuleDestroy {
     if (this.processing) return false;
     this.processing = true;
     try {
-      // A worker may have crashed after a provider accepted an email.
-      // Never automatically resend an abandoned PROCESSING job.
+      // A worker may crash after the provider accepted a message.
+      // A stable Resend idempotency key makes a replay within 24h safe.
+      // Gmail and older jobs without an attempt timestamp remain REVIEW.
+      const now = new Date();
       await this.db.emailDelivery.updateMany({
-        where: { status: 'PROCESSING', leaseUntil: { lt: new Date() } },
-        data: { status: 'REVIEW', leaseUntil: null, errorCode: 'WORKER_INTERRUPTED' },
+        where: { status: 'PROCESSING', leaseUntil: { lt: now } },
+        data: {
+          status: 'REVIEW', leaseUntil: null,
+          errorCode: 'WORKER_INTERRUPTED',
+          nextAttemptAt: new Date(now.getTime() + 120_000),
+        },
       });
+      if (deliveryMode() === 'resend' &&
+          process.env.EMAIL_SAFE_RETRY_ENABLED === 'true') {
+        const review = await this.db.emailDelivery.findFirst({
+          where: {
+            status: 'REVIEW', attempts: { lt: 3 },
+            firstAttemptAt: {
+              gte: new Date(now.getTime() - SAFE_RESEND_WINDOW_MS),
+              lte: now,
+            },
+            nextAttemptAt: { lte: now },
+            errorCode: { in: RESEND_RECOVERABLE_CODES },
+          },
+          orderBy: { nextAttemptAt: 'asc' },
+          select: {
+            id: true, status: true, attempts: true,
+            firstAttemptAt: true, nextAttemptAt: true, errorCode: true,
+          },
+        });
+        if (review && safeResendRecovery(review, deliveryMode(), true, now)) {
+          await this.db.emailDelivery.updateMany({
+            where: {
+              id: review.id, status: 'REVIEW',
+              attempts: { lt: 3 }, firstAttemptAt: review.firstAttemptAt,
+            },
+            data: { status: 'QUEUED' },
+          });
+        }
+      }
       const next = await this.db.emailDelivery.findFirst({
-        where: { status: 'QUEUED', nextAttemptAt: { lte: new Date() } },
-        select: { id: true }, orderBy: { createdAt: 'asc' },
+        where: { status: 'QUEUED', nextAttemptAt: { lte: now } },
+        select: { id: true, firstAttemptAt: true },
+        orderBy: { createdAt: 'asc' },
       });
       if (!next) return false;
-      const now = new Date();
       const claim = await this.db.emailDelivery.updateMany({
         where: { id: next.id, status: 'QUEUED', nextAttemptAt: { lte: now } },
         data: {
           status: 'PROCESSING', attempts: { increment: 1 },
+          firstAttemptAt: next.firstAttemptAt ?? now,
           leaseUntil: new Date(now.getTime() + LEASE_MS),
         },
       });
@@ -186,6 +225,9 @@ export class EmailWorkerService implements OnModuleInit, OnModuleDestroy {
         where: { id, status: 'PROCESSING' },
         data: {
           status: uncertain ? 'REVIEW' : 'FAILED', leaseUntil: null,
+          nextAttemptAt: uncertain
+            ? new Date(Date.now() + Math.min(15, 2 ** delivery.attempts) * 60_000)
+            : delivery.nextAttemptAt,
           errorCode: code === null ? 'PROVIDER_RESPONSE_UNKNOWN' : 'PROVIDER_HTTP_' + code,
         },
       });
