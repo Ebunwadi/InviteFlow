@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { displayDateTime } from '@/lib/date-format';
 import { qrSvgPath } from '@/lib/check-in-qr';
 
 type GuestPass = {
@@ -66,16 +67,12 @@ export function GuestCheckInPass({ token, accepted }: {
         key={pass.sessionId}>
         <h3 className="font-serif text-xl">{pass.sessionTitle}</h3>
         <p className="text-sm mt-1 text-[#718276]">
-          {new Date(pass.startsAt).toLocaleString('en-GB', {
-            dateStyle: 'full', timeStyle: 'short',
-          })}
+          {displayDateTime(pass.startsAt)}
         </p>
         {!pass.released
           ? <p className="text-sm mt-4 text-[#5c6e5f]">
             Your pass becomes available{' '}
-            <strong>{new Date(pass.availableAt).toLocaleString('en-GB', {
-              dateStyle: 'medium', timeStyle: 'short',
-            })}</strong>. Return here then.
+            <strong>{displayDateTime(pass.availableAt)}</strong>. Return here then.
           </p>
           : <>
             <p className="text-sm text-[#718276] mt-3">
