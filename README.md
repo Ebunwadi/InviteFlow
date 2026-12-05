@@ -6,7 +6,7 @@ InviteFlow is an event invitation and RSVP platform built as a TypeScript
 monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
 **PostgreSQL**.
 
-**Project status:** Sprints 1–19 merged; Sprint 20 advanced features are under review. This repository is **not certified for public launch**. Complete `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md` before a real event. Real Twilio delivery and automatic Resend REVIEW recovery are disabled by default.
+**Project status:** Sprints 1–20 merged; post-Sprint 20 acceptance fixes under review. This repository is **not certified for public launch**. Complete `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md` before a real event. Real Twilio delivery and automatic Resend REVIEW recovery are disabled by default.
 
 ## Features
 
@@ -185,6 +185,7 @@ See:
 - `docs/RELEASE-ACCEPTANCE-CHECKLIST.md`: top-level release acceptance gates.
 - `docs/SPRINT-20-WALKTHROUGH.md`: offline scanner, freeform canvas and Resend retry architecture.
 - `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md`: exact end-to-end manual test cases for all 20 sprints.
+- `docs/POST-SPRINT20-ACCEPTANCE-FIXES.md`: the 11 findings and release-test steps, plus Resend webhook setup.
 
 Production environment values must be stored **outside Git**. Run
 `docker compose --env-file /secure/inviteflow.env -f compose.production.yml
