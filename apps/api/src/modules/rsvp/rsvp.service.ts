@@ -87,14 +87,18 @@ export class RsvpService {
     return {
       response: record ? {
         ...this.serialize(record)!,
-        answers: record.questionAnswers.filter(a => activeIds.has(a.questionId))
-          .map(a => ({ questionId: a.questionId, value: a.value })),
+        ...(questions.length ? {
+          answers: record.questionAnswers.filter(a => activeIds.has(a.questionId))
+            .map(a => ({ questionId: a.questionId, value: a.value })),
+        } : {}),
       } : null,
-      questions: questions.map(q => ({
-        id: q.id, label: q.label, kind: q.kind,
-        options: Array.isArray(q.options) ? q.options : [],
-        isRequired: q.isRequired,
-      })),
+      ...(questions.length ? {
+        questions: questions.map(q => ({
+          id: q.id, label: q.label, kind: q.kind,
+          options: Array.isArray(q.options) ? q.options : [],
+          isRequired: q.isRequired,
+        })),
+      } : {}),
       closed: !!invitation.party.event.rsvpDeadline &&
         invitation.party.event.rsvpDeadline <= new Date(),
     };
@@ -318,10 +322,12 @@ export class RsvpService {
               });
             }
           }
-          result.answers = dto.status === 'ATTENDING'
-            ? [...values].filter(([,value]) => !!value)
-              .map(([questionId, value]) => ({ questionId, value }))
-            : [];
+          if (questions.length) {
+            result.answers = dto.status === 'ATTENDING'
+              ? [...values].filter(([,value]) => !!value)
+                .map(([questionId, value]) => ({ questionId, value }))
+              : [];
+          }
           await tx.rsvpHistory.create({
             data: {
               partyId: party.id, submissionKey: dto.submissionId,
