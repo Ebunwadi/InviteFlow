@@ -336,6 +336,25 @@ model RsvpCorrection {
 }
 
 
+enum EmailReceiptState {
+  DELAYED
+  DELIVERED
+  FAILED
+  BOUNCED
+  COMPLAINED
+}
+
+model EmailProviderReceipt {
+  providerId  String            @id @map("provider_id") @db.VarChar(120)
+  state       EmailReceiptState
+  priority    Int
+  reportedAt  DateTime          @map("reported_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([reportedAt])
+  @@map("email_provider_receipts")
+}
+
 enum EmailDeliveryStatus {
   QUEUED
   PROCESSING
