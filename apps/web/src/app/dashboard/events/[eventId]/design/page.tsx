@@ -145,7 +145,7 @@ function Designer({ eventId }: { eventId: string }) {
     </Link>
     <div className="flex flex-wrap justify-between items-start gap-6 mt-8">
       <div>
-        <p className="eyebrow mb-3">Invitation studio · Sprint 3</p>
+        <p className="eyebrow mb-3">Invitation studio</p>
         <h1 className="font-serif text-4xl sm:text-5xl">Design your invitation</h1>
         <p className="text-[#708176] mt-3">Choose a look, personalise the words and preview the experience.</p>
       </div>
