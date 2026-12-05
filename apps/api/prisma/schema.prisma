@@ -131,6 +131,7 @@ model InvitationDesign {
   headline    String   @db.VarChar(160)
   message     String   @db.VarChar(1200)
   accentColor String   @default("#315c4a") @map("accent_color") @db.Char(7)
+  layout       Json?
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -363,6 +364,7 @@ model EmailDelivery {
   providerId     String?             @map("provider_id") @db.VarChar(120)
   errorCode      String?             @map("error_code") @db.VarChar(120)
   acceptedAt     DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  firstAttemptAt DateTime?           @map("first_attempt_at") @db.Timestamptz(6)
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
   party          GuestParty          @relation(fields: [partyId], references: [id], onDelete: Cascade)
