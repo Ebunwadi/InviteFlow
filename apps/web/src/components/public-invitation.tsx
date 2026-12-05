@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { api } from '@/lib/api';
 import type { PublicInvitation, RsvpState } from '@/lib/guests';
 import { RsvpForm } from '@/components/rsvp-form';
@@ -40,7 +39,6 @@ export function PublicInvitationPage({ token }: { token: string }) {
     <p className="text-[#718176] mt-4" role="alert">
       This private invitation cannot be opened. The link may have been replaced or revoked.
     </p>
-    <Link href="/" className="btn-secondary inline-flex mt-7">Go to InviteFlow</Link>
   </main>;
 
   const additionalSeats = Math.max(0,
