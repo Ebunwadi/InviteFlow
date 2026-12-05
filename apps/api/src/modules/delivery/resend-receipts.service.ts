@@ -25,7 +25,11 @@ const STATES: Record<string, { state: EmailReceiptState; priority: number }> = {
 export class ResendReceiptsService {
   constructor(private readonly db: PrismaService) {}
 
-  async record(payload: ResendEvent) {
+  async record(input: unknown) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new BadRequestException('Invalid webhook event');
+    }
+    const payload = input as ResendEvent;
     if (typeof payload.type !== 'string') {
       throw new BadRequestException('Invalid event type');
     }
