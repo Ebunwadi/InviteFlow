@@ -109,6 +109,7 @@ function EventWorkspace({ eventId }: { eventId: string }) {
         {isEditable && <button className="btn-secondary" type="button" onClick={()=>setEditingEvent(v=>!v)}><Edit3 size={15}/> {editingEvent ? 'Close editor' : 'Edit details'}</button>}
         <Link href={`/dashboard/events/${eventId}/design`} className="btn-secondary">Design invitation</Link>
         <Link href={`/dashboard/events/${eventId}/guests`} className="btn-secondary">Manage guests</Link>
+        <Link href={`/dashboard/events/${eventId}/planning`} className="btn-secondary">Seating &amp; RSVP questions</Link>
         <Link href={`/dashboard/events/${eventId}/team`} className="btn-secondary">Event team</Link>
         <Link href={`/dashboard/events/${eventId}/roster`} className="btn-secondary">Guest roster</Link>
         <Link href={`/dashboard/events/${eventId}/check-in`} className="btn-secondary">Gate check-in</Link>

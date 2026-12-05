@@ -13,6 +13,7 @@ type RsvpResponse = {
   status: 'ATTENDING' | 'DECLINED';
   revision: number;
   attendees: { guestId: string | null; name: string; sessionIds: string[] }[];
+  answers?: { questionId: string; value: string }[];
 };
 
 type Entry = RsvpResponse['attendees'][number];
@@ -69,12 +70,35 @@ export class RsvpService {
   /** Read the current party response; the token must still be active. */
   async status(token: string) {
     const invitation = await this.invitation(this.db, token);
-    const record = await this.db.rsvp.findUnique({
-      where: { partyId: invitation.partyId },
-      include: { attendees: { include: { attendance: true } } },
-    });
+    const [record, questions] = await Promise.all([
+      this.db.rsvp.findUnique({
+        where: { partyId: invitation.partyId },
+        include: {
+          attendees: { include: { attendance: true } },
+          questionAnswers: true,
+        },
+      }),
+      this.db.rsvpQuestion.findMany({
+        where: { eventId: invitation.party.eventId, isActive: true },
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+      }),
+    ]);
+    const activeIds = new Set(questions.map(q => q.id));
     return {
-      response: this.serialize(record),
+      response: record ? {
+        ...this.serialize(record)!,
+        ...(questions.length ? {
+          answers: record.questionAnswers.filter(a => activeIds.has(a.questionId))
+            .map(a => ({ questionId: a.questionId, value: a.value })),
+        } : {}),
+      } : null,
+      ...(questions.length ? {
+        questions: questions.map(q => ({
+          id: q.id, label: q.label, kind: q.kind,
+          options: Array.isArray(q.options) ? q.options : [],
+          isRequired: q.isRequired,
+        })),
+      } : {}),
       closed: !!invitation.party.event.rsvpDeadline &&
         invitation.party.event.rsvpDeadline <= new Date(),
     };
@@ -86,8 +110,14 @@ export class RsvpService {
       guestId: a.guestId ?? null, name: a.name.trim(),
       sessionIds: [...a.sessionIds].sort(),
     })).sort((a, b) => (a.guestId ?? a.name).localeCompare(b.guestId ?? b.name));
+    const answers = (dto.answers ?? []).map(a => ({
+      questionId: a.questionId, value: a.value.trim(),
+    })).sort((a, b) => a.questionId.localeCompare(b.questionId));
+    // Do not change fingerprints for older events without custom answers;
+    // historical idempotency receipts must remain valid after upgrading.
     return createHash('sha256').update(JSON.stringify({
       expectedRevision: dto.expectedRevision, status: dto.status, attendees,
+      ...(answers.length ? { answers } : {}),
     })).digest('hex');
   }
 
@@ -248,7 +278,59 @@ export class RsvpService {
             dto, party, event.sessions, snap.sessions?.map(s => s.id) ?? [], now,
           );
           await this.assertCapacities(tx, event, old?.id, attendees);
+          // Only current, event-scoped questions may be answered. Missing
+          // required answers are rejected inside the RSVP transaction.
+          const questions = await tx.rsvpQuestion.findMany({
+            where: { eventId: event.id, isActive: true },
+          });
+          const allowed = new Map(questions.map(q => [q.id, q]));
+          const rawAnswers = dto.answers ?? [];
+          if (dto.status === 'DECLINED' && rawAnswers.length) {
+            throw new BadRequestException('Declined RSVPs must not provide question answers');
+          }
+          const values = new Map<string, string>();
+          for (const answer of rawAnswers) {
+            const q = allowed.get(answer.questionId);
+            if (!q || values.has(answer.questionId)) {
+              throw new BadRequestException('Duplicate or unknown RSVP question');
+            }
+            const value = answer.value.trim();
+            if (value.length > 500) throw new BadRequestException('Answer exceeds 500 characters');
+            const options = Array.isArray(q.options) ? q.options : [];
+            if (value && q.kind === 'CHOICE' && !options.includes(value)) {
+              throw new BadRequestException('Select one of the configured answer options');
+            }
+            values.set(q.id, value);
+          }
+          if (dto.status === 'ATTENDING' && questions.some(q =>
+            q.isRequired && !values.get(q.id))) {
+            throw new BadRequestException('Answer all required RSVP questions');
+          }
           const result = await this.writeResponse(tx, party.id, old, dto.status, attendees);
+          const rsvp = await tx.rsvp.findUniqueOrThrow({
+            where: { partyId: party.id }, select: { id: true },
+          });
+          if (dto.status === 'DECLINED') {
+            await tx.rsvpQuestionAnswer.deleteMany({ where: { rsvpId: rsvp.id } });
+          } else {
+            // Disabled questions keep their historical answers, but active
+            // answers are replaced when guests update their response.
+            await tx.rsvpQuestionAnswer.deleteMany({
+              where: { rsvpId: rsvp.id, question: { isActive: true } },
+            });
+            if (values.size) {
+              await tx.rsvpQuestionAnswer.createMany({
+                data: [...values].filter(([,value]) => !!value).map(([questionId, value]) =>
+                  ({ rsvpId: rsvp.id, questionId, value })),
+              });
+            }
+          }
+          if (questions.length) {
+            result.answers = dto.status === 'ATTENDING'
+              ? [...values].filter(([,value]) => !!value)
+                .map(([questionId, value]) => ({ questionId, value }))
+              : [];
+          }
           await tx.rsvpHistory.create({
             data: {
               partyId: party.id, submissionKey: dto.submissionId,

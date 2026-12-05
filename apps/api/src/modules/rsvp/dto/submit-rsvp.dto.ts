@@ -17,6 +17,12 @@ export class RsvpAttendeeDto {
   sessionIds!: string[];
 }
 
+/** Event-scoped, bounded answers; the server validates actual question IDs. */
+export class RsvpAnswerDto {
+  @IsUUID('4') questionId!: string;
+  @IsString() @MaxLength(500) value!: string;
+}
+
 /** The submission ID is a request-level idempotency key, not a guest identity. */
 export class SubmitRsvpDto {
   @IsString() @MinLength(70) @MaxLength(120)
@@ -34,6 +40,10 @@ export class SubmitRsvpDto {
   @IsArray() @ArrayMaxSize(20)
   @ValidateNested({ each: true }) @Type(() => RsvpAttendeeDto)
   attendees!: RsvpAttendeeDto[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(20)
+  @ValidateNested({ each: true }) @Type(() => RsvpAnswerDto)
+  answers?: RsvpAnswerDto[];
 }
 
 export class RsvpTokenDto {
