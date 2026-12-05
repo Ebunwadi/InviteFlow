@@ -1,6 +1,10 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { EmailProvider, EmailProviderError, escapeEmailHtml, publicInvitationUrl } from '../delivery/email-provider';
+import { EmailProvider, EmailProviderError, escapeEmailHtml, publicInvitationUrl, deliveryMode } from '../delivery/email-provider';
+import {
+  RESEND_RECOVERABLE_CODES, SAFE_RESEND_WINDOW_MS,
+  safeResendRecovery,
+} from '../delivery/safe-resend-recovery';
 import { invitationToken, hashInvitationToken } from '../guests/invitation-token';
 import { notificationActionToken, notificationTokenHash } from '../guest-notifications/notification-token';
 import { notificationActionUrl } from '../guest-notifications/notification-email.message';
@@ -130,15 +134,50 @@ export class GuestCampaignsWorker implements OnModuleInit, OnModuleDestroy {
       await this.scheduleDue();
       // The remote provider may have accepted mail before a worker crash.
       // A stale lease needs human REVIEW, not an unsafe automatic resend.
+      const recoveryNow = new Date();
       await this.db.guestCampaignJob.updateMany({
-        where: { status: 'PROCESSING', leaseUntil: { lt: new Date() } },
-        data: { status: 'REVIEW', leaseUntil: null, errorCode: 'WORKER_INTERRUPTED' },
+        where: { status: 'PROCESSING', leaseUntil: { lt: recoveryNow } },
+        data: {
+          status: 'REVIEW', leaseUntil: null, errorCode: 'WORKER_INTERRUPTED',
+          nextAttemptAt: new Date(recoveryNow.getTime() + 120_000),
+        },
       });
+      // Only Resend's 24-hour provider-side idempotency allows replay. The
+      // same persisted job ID is reused; changed consent/link data is
+      // revalidated in deliver(), and invalid requests remain in REVIEW.
+      if (deliveryMode() === 'resend' &&
+          process.env.EMAIL_SAFE_RETRY_ENABLED === 'true') {
+        const review = await this.db.guestCampaignJob.findFirst({
+          where: {
+            status: 'REVIEW', attempts: { lt: 3 },
+            firstAttemptAt: {
+              gte: new Date(recoveryNow.getTime() - SAFE_RESEND_WINDOW_MS),
+              lte: recoveryNow,
+            },
+            nextAttemptAt: { lte: recoveryNow },
+            errorCode: { in: RESEND_RECOVERABLE_CODES },
+          },
+          orderBy: { nextAttemptAt: 'asc' },
+          select: {
+            id: true, status: true, attempts: true,
+            firstAttemptAt: true, nextAttemptAt: true, errorCode: true,
+          },
+        });
+        if (review && safeResendRecovery(review, deliveryMode(), true, recoveryNow)) {
+          await this.db.guestCampaignJob.updateMany({
+            where: {
+              id: review.id, status: 'REVIEW',
+              attempts: { lt: 3 }, firstAttemptAt: review.firstAttemptAt,
+            },
+            data: { status: 'QUEUED' },
+          });
+        }
+      }
       let processed = 0;
       for (let attempt = 0; attempt < limit; attempt++) {
         const next = await this.db.guestCampaignJob.findFirst({
           where: { status: 'QUEUED', nextAttemptAt: { lte: new Date() } },
-          select: { id: true }, orderBy: { createdAt: 'asc' },
+          select: { id: true, firstAttemptAt: true }, orderBy: { createdAt: 'asc' },
         });
         if (!next) break;
         const now = new Date();
@@ -146,6 +185,7 @@ export class GuestCampaignsWorker implements OnModuleInit, OnModuleDestroy {
           where: { id: next.id, status: 'QUEUED', nextAttemptAt: { lte: now } },
           data: {
             status: 'PROCESSING', attempts: { increment: 1 },
+            firstAttemptAt: next.firstAttemptAt ?? now,
             leaseUntil: new Date(now.getTime() + LEASE_MS),
           },
         });
@@ -291,6 +331,9 @@ export class GuestCampaignsWorker implements OnModuleInit, OnModuleDestroy {
         data: {
           status: uncertain ? 'REVIEW' : 'FAILED',
           leaseUntil: null,
+          nextAttemptAt: uncertain
+            ? new Date(Date.now() + Math.min(15, 2 ** job.attempts) * 60_000)
+            : job.nextAttemptAt,
           errorCode: code === null ? 'PROVIDER_RESPONSE_UNKNOWN' : 'PROVIDER_HTTP_' + code,
         },
       });
