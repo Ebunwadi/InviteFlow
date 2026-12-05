@@ -37,6 +37,10 @@ export function RsvpForm({ token, invitation, initial, onResponseChange }: {
     })) ?? [],
   );
   const [response, setResponse] = useState<RsvpResponse | null>(initial.response);
+  const [questions, setQuestions] = useState(initial.questions ?? []);
+  const [answers, setAnswers] = useState<Record<string, string>>(
+    Object.fromEntries((initial.response?.answers ?? []).map(a => [a.questionId, a.value])),
+  );
   const [closed, setClosed] = useState(initial.closed);
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,6 +83,9 @@ export function RsvpForm({ token, invitation, initial, onResponseChange }: {
       return;
     }
 
+    const questionAnswers = decision === 'ATTENDING'
+      ? questions.map(q => ({ questionId: q.id, value: answers[q.id] ?? '' }))
+      : [];
     setBusy(true); setError(''); setNotice('');
     try {
       const id = submissionId.current ?? crypto.randomUUID();
@@ -87,7 +94,7 @@ export function RsvpForm({ token, invitation, initial, onResponseChange }: {
         method: 'POST',
         body: JSON.stringify({
           token, submissionId: id, expectedRevision: response?.revision ?? 0,
-          status: decision, attendees,
+          status: decision, attendees, answers: questionAnswers,
         }),
       });
       setResponse(saved); onResponseChange?.(saved);
@@ -106,6 +113,9 @@ export function RsvpForm({ token, invitation, initial, onResponseChange }: {
         method: 'POST', body: JSON.stringify({ token }),
       });
       setResponse(state.response); onResponseChange?.(state.response);
+      setQuestions(state.questions ?? []);
+      setAnswers(Object.fromEntries((state.response?.answers ?? [])
+        .map(a => [a.questionId, a.value])));
       setDecision(state.response?.status ?? 'ATTENDING');
       setNamed(invitation.guestParty.members.map(member => {
         const saved = state.response?.attendees.find(a => a.guestId === member.id);
@@ -207,6 +217,30 @@ export function RsvpForm({ token, invitation, initial, onResponseChange }: {
             setPlusOnes(rows => [...rows, { name: '', sessionIds: allSessions }]); edited();
           }}>Add plus-one</button>
         </div>
+        {questions.length > 0 && <fieldset className="border-t pt-6 space-y-4">
+          <legend className="font-serif text-xl">A few questions from your host</legend>
+          <p className="text-xs text-[#718276]">
+            These answers apply to your invitation party. Share only details
+            your organiser needs to plan the event.
+          </p>
+          {questions.map(q => <label className="label block" key={q.id}>
+            {q.label}{q.isRequired ? ' *' : ''}
+            {q.kind === 'CHOICE' ? <select className="input mt-2"
+              required={q.isRequired} value={answers[q.id] ?? ''}
+              onChange={e => {
+                setAnswers(old => ({ ...old, [q.id]: e.target.value }));
+                edited();
+              }}>
+              <option value="">Select an answer</option>
+              {q.options.map(option => <option key={option} value={option}>{option}</option>)}
+            </select> : <textarea className="input mt-2 min-h-20"
+              maxLength={500} required={q.isRequired} value={answers[q.id] ?? ''}
+              onChange={e => {
+                setAnswers(old => ({ ...old, [q.id]: e.target.value }));
+                edited();
+              }}/>}
+          </label>)}
+        </fieldset>}
       </>}
       {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
       {notice && <p role="status" className="text-[#285d42] text-sm">{notice}</p>}
