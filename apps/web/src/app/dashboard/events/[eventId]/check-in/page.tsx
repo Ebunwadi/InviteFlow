@@ -1,3 +1,4 @@
+import { displayDateTime } from '@/lib/date-format';
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type SubmitEventHandler } from 'react';
@@ -295,7 +296,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           setLookup(null); setCredential(''); setError(''); setNotice('');
         }}>
         {data?.sessions.map(s => <option value={s.id} key={s.id}>
-          {s.title} — {new Date(s.startsAt).toLocaleString('en-GB')}
+          {s.title} — {displayDateTime(s.startsAt)}
         </option>)}
       </select>
       {!data?.sessions.length && <p className="text-sm mt-4">
@@ -378,7 +379,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           <p className="text-[#718276] mt-1">{row.recipient}</p>
           <p className="text-xs text-[#718276] mt-1">
             {data?.sessions.find(session => session.id === row.sessionId)?.title}
-            {' · '}Release {new Date(row.dueAt).toLocaleString('en-GB')}
+            {' · '}Release {displayDateTime(row.dueAt)}
           </p>
           {row.errorCode && <p className="text-amber-800 mt-2">
             Delivery needs attention: {row.errorCode}
@@ -421,7 +422,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           {row.deliveryState && <p className="mt-2 text-xs text-[#526e5c]">
             Twilio delivery report: <strong>{row.deliveryState}</strong>
             {row.deliveryUpdatedAt ? ' · ' +
-              new Date(row.deliveryUpdatedAt).toLocaleString('en-GB') : ''}
+              displayDateTime(row.deliveryUpdatedAt) : ''}
           </p>}
           {row.deliveryErrorCode && <p className="text-amber-800 mt-2">
             Twilio delivery error: {row.deliveryErrorCode}</p>}
@@ -450,7 +451,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
               Plus-one
             </span>}
             {attendee.checkedAt && <p className="text-xs text-[#315c4a] mt-1">
-              Checked in {new Date(attendee.checkedAt).toLocaleString('en-GB')}
+              Checked in {displayDateTime(attendee.checkedAt)}
             </p>}
           </div>
           {!attendee.checkedAt
