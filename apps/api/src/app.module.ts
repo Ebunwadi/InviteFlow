@@ -16,7 +16,6 @@ import { GuestCampaignsModule } from './modules/campaigns/guest-campaigns.module
 import { GuestPhoneModule } from './modules/guest-phone/guest-phone.module';
 import { PlanningModule } from './modules/planning/planning.module';
 import { EventOperationsModule } from './modules/operations/event-operations.module';
-import { AccountEmailTemplatesModule } from './modules/account-email/account-email-templates.module';
 import { HealthController } from './modules/health/health.controller';
 
 @Module({
@@ -38,7 +37,6 @@ import { HealthController } from './modules/health/health.controller';
     GuestPhoneModule,
     PlanningModule,
     EventOperationsModule,
-    AccountEmailTemplatesModule,
   ],
   controllers: [HealthController],
 })
