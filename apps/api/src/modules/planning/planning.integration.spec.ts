@@ -144,7 +144,7 @@ describe('Sprint 18 event planning: real PostgreSQL invariants', () => {
     })).toEqual({ assigned: true });
     await expect(planning.assign(owner.id, event.id, {
       sessionId: ceremony.id, attendeeId: guest.attendeeId, tableId: rTable.id,
-    })).rejects.toThrow('not found');
+    })).rejects.toThrow('Table unavailable');
     await expect(planning.updateTable(owner.id, event.id, cTable.id, {
       capacity: 0,
     })).rejects.toThrow();
