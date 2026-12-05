@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Camera, CameraOff, CloudUpload, LockKeyhole, ScanLine } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import {
   findOfflinePass, listOfflinePackages, loadOfflinePackage,
   removeOfflinePackage, saveOfflinePackage,
@@ -246,14 +246,16 @@ function OfflineGate({ eventId }: { eventId: string }) {
           if (result.alreadyCheckedIn) clashes++;
           else synced++;
         } catch (cause: unknown) {
-          if (!navigator.onLine ||
-              /unauthori|session|sign in|network|fetch failed/i.test(
-                cause instanceof Error ? cause.message : '')) {
-            throw new Error('Sync interrupted or sign-in expired. Resolve and retry without deleting data.');
+          // Only a definite 404 from server-side pass validation closes a
+          // pending admission. Network failures, 5xx, authentication expiry,
+          // rate limits and concurrent conflicts MUST retain the encrypted
+          // credential for a later attempt; never silently discard a scan.
+          if (!(cause instanceof ApiError) || cause.status !== 404) {
+            throw new Error('Sync interrupted or requires attention. Pending scans remain encrypted. Reconnect or sign in and retry.');
           }
           updated = {
             ...entry, credential: '', status: 'REJECTED',
-            note: 'Server rejected this admission. Review revoked passes, eligibility or entry window.',
+            note: 'Live server refused this pass or session. Review revoked credentials, RSVP or admission window.',
           };
           denied++;
         }
