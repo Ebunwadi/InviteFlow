@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Printer, ShieldCheck } from 'lucide-react';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { api } from '@/lib/api';
+import { displayDateTime } from '@/lib/date-format';
 
 type Session = {
   id: string;
@@ -120,10 +121,10 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
         <div>
           <h2 className="font-serif text-2xl">{sheet.eventName} · {sheet.sessionTitle}</h2>
           <p className="text-sm text-[#708176] mt-1">
-            Session: {new Date(sheet.sessionStartsAt).toLocaleString('en-GB')}
+            Session: {displayDateTime(sheet.sessionStartsAt)}
           </p>
           <p className="text-xs text-[#708176]">
-            Generated {new Date(sheet.generatedAt).toLocaleString('en-GB')}
+            Generated {displayDateTime(sheet.generatedAt)}
           </p>
         </div>
         <p className="text-sm font-semibold">{sheet.guests.length} confirmed attendees</p>
@@ -156,7 +157,7 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
           <td className="p-2">{guest.name}{guest.plusOne ? ' (plus-one)' : ''}</td>
           <td className="p-2">{guest.party}</td>
           <td className="p-2">{guest.alreadyCheckedAt ?
-            new Date(guest.alreadyCheckedAt).toLocaleString('en-GB') : '—'}</td>
+            displayDateTime(guest.alreadyCheckedAt) : '—'}</td>
         </tr>)}</tbody>
       </table>
       {sheet.guests.length === 0 && <p className="text-sm">
