@@ -57,8 +57,13 @@ export type RsvpResponse = {
   status: 'ATTENDING' | 'DECLINED';
   revision: number;
   attendees: Array<{ guestId: string | null; name: string; sessionIds: string[] }>;
+  answers?: Array<{ questionId: string; value: string }>;
 };
-export type RsvpState = { response: RsvpResponse | null; closed: boolean };
+export type RsvpQuestion = {
+  id: string; label: string; kind: 'TEXT' | 'CHOICE';
+  options: string[]; isRequired: boolean;
+};
+export type RsvpState = { response: RsvpResponse | null; closed: boolean; questions: RsvpQuestion[] };
 export type RsvpSummary = {
   invitedParties: number; respondedParties: number; pendingParties: number;
   attendingParties: number; declinedParties: number; confirmedGuests: number;
