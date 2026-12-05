@@ -28,7 +28,8 @@ test phone numbers/mailboxes you control.
 - [ ] Forgot/reset password, wrong/expired/replayed token.
 - [ ] Confirm browser session refresh and explicit logout invalidates
   protected access.
-- [ ] Test account recovery and delivery template configuration.
+- [ ] Test account recovery and platform-managed security email templates;
+  organisers must not edit verification/reset email designs.
 
 ## 2. Events and invitation design
 
@@ -180,6 +181,10 @@ test phone numbers/mailboxes you control.
 - [ ] Test real mail provider 24h idempotency behaviour in staging.
 - [ ] Confirm all critical cases in
   docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md have a recorded PASS.
+
+- [ ] Recheck the findings in `docs/POST-SPRINT20-ACCEPTANCE-FIXES.md`,
+  including real Resend signed receipt callbacks and unified automatic email
+  history, guest paging and interactive but non-authoritative roll-call ticks.
 
 ## Exit criteria
 
