@@ -97,6 +97,9 @@ export class PlanningService {
   async updateTable(ownerId: string, eventId: string, tableId: string,
     dto: UpdateSeatingTableDto) {
     await this.editable(ownerId, eventId);
+    if (dto.name !== undefined && !dto.name.trim()) {
+      throw new BadRequestException('Table name is required');
+    }
     try {
       return await this.db.$transaction(async tx => {
         const table = await tx.seatingTable.findFirst({
@@ -217,6 +220,9 @@ export class PlanningService {
 
   async createQuestion(ownerId: string, eventId: string, dto: CreateRsvpQuestionDto) {
     await this.editable(ownerId, eventId);
+    if (dto.label.trim().length < 3) {
+      throw new BadRequestException('Question needs at least three characters');
+    }
     const count = await this.db.rsvpQuestion.count({ where: { eventId } });
     if (count >= 20) throw new BadRequestException('Maximum 20 RSVP questions per event');
     const options = dto.options.map(o => o.trim()).filter(Boolean);
@@ -239,6 +245,9 @@ export class PlanningService {
   async updateQuestion(ownerId: string, eventId: string, questionId: string,
     dto: UpdateRsvpQuestionDto) {
     await this.editable(ownerId, eventId);
+    if (dto.label !== undefined && dto.label.trim().length < 3) {
+      throw new BadRequestException('Question needs at least three characters');
+    }
     const updated = await this.db.rsvpQuestion.updateMany({
       where: { id: questionId, eventId },
       data: {
