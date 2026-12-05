@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import type { PublicInvitation, RsvpState } from '@/lib/guests';
 import { RsvpForm } from '@/components/rsvp-form';
 import { GuestNotificationPreferences } from '@/components/guest-notification-preferences';
+import { GuestPhonePreferences } from '@/components/guest-phone-preferences';
 import { GuestCheckInPass } from '@/components/guest-check-in-pass';
 import { InvitationPreview } from '@/components/invitation-preview';
 
@@ -67,6 +68,8 @@ export function PublicInvitationPage({ token }: { token: string }) {
       <GuestCheckInPass token={token}
         accepted={rsvpState.response?.status === 'ATTENDING'}/>
       <GuestNotificationPreferences token={token}
+        rsvpStatus={rsvpState.response?.status ?? null}/>
+      <GuestPhonePreferences token={token}
         rsvpStatus={rsvpState.response?.status ?? null}/>
     </div>
   </main>;

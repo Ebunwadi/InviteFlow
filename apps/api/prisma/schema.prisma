@@ -111,6 +111,7 @@ model EventSession {
   checkInPasses CheckInPass[]
   checkInDeliveryJobs CheckInDeliveryJob[]
   guestCampaigns GuestCampaign[]
+  phonePassDeliveries PhonePassDeliveryJob[]
   checkIns CheckInRecord[]
 
   @@index([eventId, startsAt])
@@ -189,6 +190,8 @@ model GuestParty {
   checkInPasses CheckInPass[]
   checkInDeliveryJobs CheckInDeliveryJob[]
   campaignJobs GuestCampaignJob[]
+  phonePreference GuestPhonePreference?
+  phonePassDeliveries PhonePassDeliveryJob[]
 
   @@index([eventId, createdAt])
   @@map("guest_parties")
@@ -634,6 +637,7 @@ model CheckInPass {
   checkIns   CheckInRecord[]
   audit      CheckInAudit[]
   deliveryJobs CheckInDeliveryJob[]
+  phonePassDeliveries PhonePassDeliveryJob[]
 
   @@unique([partyId, sessionId])
   @@index([sessionId])
@@ -777,4 +781,70 @@ model GuestCampaignJob {
   @@unique([campaignId, partyId])
   @@index([status, nextAttemptAt])
   @@map("guest_campaign_jobs")
+}
+
+
+/// Phone subscriptions are entirely separate from email preferences.
+/// An organiser-entered contact number is never an opt-in or ownership proof.
+enum PhoneConsentStatus {
+  PENDING
+  ACTIVE
+  UNSUBSCRIBED
+}
+enum PhonePassChannel {
+  SMS
+  WHATSAPP
+}
+
+model GuestPhonePreference {
+  id                 String             @id @default(uuid())
+  partyId            String             @unique @map("party_id")
+  phone              String             @db.VarChar(16)
+  status             PhoneConsentStatus @default(PENDING)
+  smsEnabled         Boolean            @default(false) @map("sms_enabled")
+  whatsappEnabled    Boolean            @default(false) @map("whatsapp_enabled")
+  version            Int                @default(1)
+  verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz(6)
+  verifyExpiresAt    DateTime           @map("verify_expires_at") @db.Timestamptz(6)
+  verificationAttempts Int              @default(0) @map("verification_attempts")
+  lastRequestedAt    DateTime           @default(now()) @map("last_requested_at") @db.Timestamptz(6)
+  dailyWindowAt      DateTime           @default(now()) @map("daily_window_at") @db.Timestamptz(6)
+  dailyRequests      Int                @default(1) @map("daily_requests")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  party              GuestParty         @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  jobs               PhonePassDeliveryJob[]
+
+  @@index([status, verifiedAt])
+  @@map("guest_phone_preferences")
+}
+
+model PhonePassDeliveryJob {
+  id                 String              @id @default(uuid())
+  partyId            String              @map("party_id")
+  sessionId          String              @map("session_id")
+  passId             String              @map("pass_id") @db.Uuid
+  preferenceId       String              @map("preference_id")
+  preferenceVersion  Int                 @map("preference_version")
+  invitationHash     String              @map("invitation_hash") @db.Char(64)
+  recipient          String              @db.VarChar(16)
+  channel            PhonePassChannel
+  status             EmailDeliveryStatus @default(QUEUED)
+  attempts           Int                 @default(0)
+  nextAttemptAt      DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseUntil         DateTime?           @map("lease_until") @db.Timestamptz(6)
+  providerId         String?             @map("provider_id") @db.VarChar(120)
+  errorCode          String?             @map("error_code") @db.VarChar(120)
+  acceptedAt         DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  party              GuestParty          @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  session            EventSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  pass               CheckInPass         @relation(fields: [passId], references: [id], onDelete: Cascade)
+  preference         GuestPhonePreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+
+  @@unique([partyId, sessionId, channel])
+  @@index([status, nextAttemptAt])
+  @@index([sessionId, channel])
+  @@map("phone_pass_delivery_jobs")
 }

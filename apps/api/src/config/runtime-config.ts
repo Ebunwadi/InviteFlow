@@ -19,6 +19,38 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
   if (env.EMAIL_WORKER_ENABLED && !['true', 'false'].includes(env.EMAIL_WORKER_ENABLED)) {
     throw new Error('EMAIL_WORKER_ENABLED must be true or false');
   }
+  // Phone delivery is independently feature-gated from email delivery.
+  // A production phone pass URL must never point to localhost or plain HTTP.
+  const phoneMode = env.PHONE_MESSAGING_MODE ?? 'disabled';
+  if (!['disabled', 'twilio'].includes(phoneMode)) {
+    throw new Error('PHONE_MESSAGING_MODE must be disabled or twilio');
+  }
+  if (env.PHONE_WORKER_ENABLED &&
+      !['true', 'false'].includes(env.PHONE_WORKER_ENABLED)) {
+    throw new Error('PHONE_WORKER_ENABLED must be true or false');
+  }
+  if (phoneMode === 'twilio') {
+    if (!/^AC[a-f0-9]{32}$/i.test(env.TWILIO_ACCOUNT_SID ?? '') ||
+        !env.TWILIO_AUTH_TOKEN ||
+        !/^VA[a-f0-9]{32}$/i.test(env.TWILIO_VERIFY_SERVICE_SID ?? '')) {
+      throw new Error('Twilio account, auth token and Verify service must be configured');
+    }
+    let publicUrl: URL;
+    try { publicUrl = new URL(env.PUBLIC_WEB_URL ?? ''); }
+    catch { throw new Error('Phone passes require a public HTTPS origin'); }
+    if (publicUrl.protocol !== 'https:' || !publicUrl.hostname.includes('.') ||
+        ['localhost', '127.0.0.1'].includes(publicUrl.hostname) ||
+        publicUrl.username || publicUrl.password ||
+        publicUrl.pathname !== '/' || publicUrl.search || publicUrl.hash) {
+      throw new Error('Phone passes require a public HTTPS origin');
+    }
+    if (env.PHONE_WORKER_ENABLED === 'true' &&
+        !env.TWILIO_SMS_FROM &&
+        !(env.TWILIO_WHATSAPP_FROM && env.TWILIO_WHATSAPP_PASS_CONTENT_SID)) {
+      throw new Error('Configure at least one outbound phone messaging channel');
+    }
+  }
+
   const port = Number(env.PORT ?? '8001');
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be a valid TCP port');

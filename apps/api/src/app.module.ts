@@ -13,6 +13,7 @@ import { GuestNotificationsModule } from './modules/guest-notifications/guest-no
 import { TeamModule } from './modules/team/team.module';
 import { CheckInModule } from './modules/check-in/check-in.module';
 import { GuestCampaignsModule } from './modules/campaigns/guest-campaigns.module';
+import { GuestPhoneModule } from './modules/guest-phone/guest-phone.module';
 import { AccountEmailTemplatesModule } from './modules/account-email/account-email-templates.module';
 import { HealthController } from './modules/health/health.controller';
 
@@ -32,6 +33,7 @@ import { HealthController } from './modules/health/health.controller';
     TeamModule,
     CheckInModule,
     GuestCampaignsModule,
+    GuestPhoneModule,
     AccountEmailTemplatesModule,
   ],
   controllers: [HealthController],
