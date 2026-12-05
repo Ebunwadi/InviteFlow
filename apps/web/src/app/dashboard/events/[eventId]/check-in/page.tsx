@@ -266,7 +266,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
       className="inline-flex gap-2 items-center text-sm text-[#637a6b]">
       <ArrowLeft size={16}/> Guest roster
     </Link>
-    <p className="eyebrow mt-9">Sprint 13 · Guest entry</p>
+    <p className="eyebrow mt-9">Guest entry</p>
     <h1 className="font-serif text-4xl mt-3">Gate check-in</h1>
     <div className="mt-4 flex flex-wrap gap-3">
       <Link className="btn-secondary" href={'/dashboard/events/' + eventId + '/check-in/roll-call'}>
@@ -348,7 +348,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
     {access?.canManage && <section className="panel p-6 sm:p-8 mt-7">
       <div className="flex items-start gap-4 justify-between flex-wrap">
         <div>
-          <p className="eyebrow">Sprint 14 · 48-hour email</p>
+          <p className="eyebrow">48-hour entry-pass email</p>
           <h2 className="font-serif text-2xl mt-2">Scheduled QR pass emails</h2>
         </div>
         <button className="btn-secondary" type="button"
@@ -390,7 +390,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
     {access?.canManage && <section className="panel p-6 sm:p-8 mt-7">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <p className="eyebrow">Sprint 16 · verified phone consent</p>
+          <p className="eyebrow">Verified phone notifications</p>
           <h2 className="font-serif text-2xl mt-2">Phone entry-pass messages</h2>
         </div>
         <button className="btn-secondary" type="button"
