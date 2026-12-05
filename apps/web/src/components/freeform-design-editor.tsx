@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Redo2, Trash2, Undo2 } from 'lucide-react';
 import { compressInvitationImage, MAX_SOURCE_IMAGE_BYTES, MAX_STORED_IMAGE_BYTES } from '@/lib/invitation-image';
 import { FreeformCanvas } from './freeform-canvas';
@@ -39,7 +39,7 @@ export function FreeformDesignEditor({
     past: FreeformBlock[][]; future: FreeformBlock[][];
   }>({ past: [], future: [] });
   const editorRef = useRef<HTMLDivElement>(null);
-  const layout = design.layout ?? [];
+  const layout = useMemo(() => design.layout ?? [], [design.layout]);
   const selected = layout.find(b => b.id === selectedId) ?? null;
 
   // Keep a bounded, page-local edit history. Image strings are immutable and
