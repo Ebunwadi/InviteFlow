@@ -85,9 +85,8 @@ async function aesKey(passphrase: string, salt: number[]) {
   }, original, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 export async function saveOfflinePackage(value: OfflinePackage, passphrase: string) {
-  if (Date.now() >= Date.parse(value.manifest.expiresAt)) {
-    throw new Error('This manifest has expired. Download a fresh one online.');
-  }
+  // Keep encrypted pending scans recoverable after expiry so staff can
+  // reconcile; the UI and findOfflinePass refuse any *new* expired scans.
   if (value.admissions.length > 2500) throw new Error('Too many offline admissions');
   const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
   const iv = Array.from(crypto.getRandomValues(new Uint8Array(12)));
@@ -111,9 +110,7 @@ export async function loadOfflinePackage(
     'readonly', store => store.get(keyId(eventId, sessionId)),
   );
   if (!record) throw new Error('No saved offline roster for this session');
-  if (Date.now() >= Date.parse(record.expiresAt)) {
-    throw new Error('Offline roster has expired. Reconnect to download a fresh manifest.');
-  }
+  // Expired manifests can be opened only to reconcile/clear pending scans.
   try {
     const key = await aesKey(passphrase, record.salt);
     const raw = await crypto.subtle.decrypt({
