@@ -113,8 +113,11 @@ export class RsvpService {
     const answers = (dto.answers ?? []).map(a => ({
       questionId: a.questionId, value: a.value.trim(),
     })).sort((a, b) => a.questionId.localeCompare(b.questionId));
+    // Do not change fingerprints for older events without custom answers;
+    // historical idempotency receipts must remain valid after upgrading.
     return createHash('sha256').update(JSON.stringify({
-      expectedRevision: dto.expectedRevision, status: dto.status, attendees, answers,
+      expectedRevision: dto.expectedRevision, status: dto.status, attendees,
+      ...(answers.length ? { answers } : {}),
     })).digest('hex');
   }
 
