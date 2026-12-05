@@ -90,10 +90,15 @@ Create these fixtures:
   **Expect:** guest preview reflects all changes on phone and desktop.
 - [ ] C08 — Use Bring forward / Send back with overlapping elements.
   **Expect:** visual order updates and persists.
-- [ ] C09 — Upload a small PNG/JPG/WebP and drag/resize it.
-  **Expect:** inline image displays after save, publish and guest open.
-- [ ] C10 — Upload oversized (>110 KB), SVG or invalid image file.
-  **Expect:** upload rejected; no executable content saved.
+- [ ] C09 — Upload a typical 3–8 MB PNG/JPG/WebP camera photo and drag/resize it.
+  **Expect:** it automatically compresses to ≤350 KB of stored image data;
+  preview, save, publication and guest link work without 413 errors.
+- [ ] C10 — Upload over 10 MB, SVG or invalid image content.
+  **Expect:** source rejected; no executable content saved.
+- [ ] C19 — Select text/image, press Delete; Undo/Redo, then use
+  keyboard Delete/Backspace and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z.
+  **Expect:** every change is recoverable in this editor session,
+  and an entire pointer drag/resize is one undo step.
 - [ ] C11 — Add text resembling HTML/JS such as
   <script>alert('x')</script> (as literal text only).
   **Expect:** displays as text; it never executes.

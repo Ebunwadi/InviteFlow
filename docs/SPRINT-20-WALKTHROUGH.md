@@ -75,9 +75,14 @@ template's background/colour palette. On the canvas they can:
 - Drag blocks freely across a 4:5 invitation, resize from the corner,
   rotate, change typeface, colour, font size, alignment, and edit text.
 - Move selected blocks by keyboard arrows (Shift for larger increments),
-  move layer order forward/backward, and delete elements.
-- Upload up to six bounded inline PNG/JPEG/WebP images per invitation
-  (up to 110 KB per image); server checks image signatures and size.
+  move layer order forward/backward, and delete elements from a visible
+  toolbar or Delete/Backspace on the focused canvas block.
+- Undo and redo up to 30 design changes, including entire drag gestures,
+  with buttons or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z.
+- Upload source PNG/JPEG/WebP photos up to 10 MB; browser auto-resizes and
+  compresses them to at most 350 KB per image, up to six per invitation.
+  The saved JSON layout is bounded to 3 MB; backend checks signatures
+  and size independently. The upload strips source photo metadata.
 - Save the exact canvas layout in PostgreSQL and publish immutable
   snapshots so older guest links remain pinned to older designs.
 - Return to classic invitation layout deliberately.

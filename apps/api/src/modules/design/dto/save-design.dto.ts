@@ -16,7 +16,7 @@ export class FreeformBlockDto {
   @IsIn(['HEADING', 'TEXT', 'DATE', 'VENUE', 'IMAGE', 'ORNAMENT'])
   type!: 'HEADING' | 'TEXT' | 'DATE' | 'VENUE' | 'IMAGE' | 'ORNAMENT';
 
-  @IsString() @MaxLength(160_000)
+  @IsString() @MaxLength(500_000)
   content!: string;
 
   @IsNumber() @Min(0) @Max(100) x!: number;

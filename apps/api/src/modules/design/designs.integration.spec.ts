@@ -162,6 +162,20 @@ describe('InviteFlow design publication and event revisions', () => {
     await expect(designs.save(owner.id, event.id, {
       ...draft, layout: [block, block],
     })).rejects.toThrow(BadRequestException);
+    // Real photos may start at up to 10 MB locally but the browser stores a
+    // resized image under 350 KB; server must independently enforce that cap.
+    const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const encoded = (size: number) => 'data:image/png;base64,' +
+      Buffer.concat([pngHeader, Buffer.alloc(size - pngHeader.length)]).toString('base64');
+    const imageBlock = { ...block, id: randomUUID(), type: 'IMAGE' as const,
+      content: encoded(340_000) };
+    await designs.save(owner.id, event.id, { ...draft, layout: [imageBlock] });
+    await expect(designs.save(owner.id, event.id, {
+      ...draft, layout: [{ ...imageBlock, content: encoded(351_000) }],
+    })).rejects.toThrow(BadRequestException);
+    await expect(designs.save(owner.id, event.id, {
+      ...draft, layout: [{ ...imageBlock, content: 'data:image/svg+xml;base64,PHN2Zz4=' }],
+    })).rejects.toThrow(BadRequestException);
   });
 
 });

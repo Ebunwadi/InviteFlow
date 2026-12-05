@@ -12,8 +12,10 @@ acceptance testing. All changes remain on the fix branch until PR review.
    use platform-owned templates, even if legacy custom rows exist.
 3. **Freeform invitation designer** — Designer has a prominent "Open
    drag-and-drop & image editor" action. Start the editor, upload a
-   small image, drag/resize/reorder text and images, save/reload and
-   publish immutable v2. Test mobile and keyboard controls.
+   photo up to 10 MB (automatically compressed to 350 KB saved),
+   drag/resize/reorder text and images, and use Delete/Undo/Redo.
+   Validate shortcuts, save/reload and publish immutable v2 on mobile
+   and desktop. Undo history lasts for this editor session only.
 4. **Email invitation link** — Issue/retrieve a guest link, then use
    Email link when a contact email exists. The default mail app opens
    with a prefilled private URL; **the app does not send automatically**.

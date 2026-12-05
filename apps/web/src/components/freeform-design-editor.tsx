@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Redo2, Trash2, Undo2 } from 'lucide-react';
+import { compressInvitationImage, MAX_SOURCE_IMAGE_BYTES, MAX_STORED_IMAGE_BYTES } from '@/lib/invitation-image';
 import { FreeformCanvas } from './freeform-canvas';
 import type {
   FreeformBlock, InvitationDraft, InvitationSnapshot,
@@ -9,6 +11,9 @@ import type {
 type PreviewEvent = Pick<InvitationSnapshot['event'], 'title' | 'timezone'>;
 type Session = Pick<InvitationSnapshot['sessions'][number],
   'title' | 'startsAt' | 'venueName' | 'venueAddress'>;
+
+const cloneLayout = (blocks: FreeformBlock[]) => blocks.map(block => ({ ...block }));
+const MAX_HISTORY = 30;
 
 const makeBlock = (type: FreeformBlock['type'], content = '', index = 0): FreeformBlock => ({
   id: crypto.randomUUID(), type, content,
@@ -30,18 +35,81 @@ export function FreeformDesignEditor({
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState('');
+  const [history, setHistory] = useState<{
+    past: FreeformBlock[][]; future: FreeformBlock[][];
+  }>({ past: [], future: [] });
+  const editorRef = useRef<HTMLDivElement>(null);
   const layout = design.layout ?? [];
   const selected = layout.find(b => b.id === selectedId) ?? null;
+
+  // Keep a bounded, page-local edit history. Image strings are immutable and
+  // shared between snapshots; no credentials or drafts enter localStorage.
+  function record() {
+    setHistory(previous => ({
+      past: [...previous.past.slice(-(MAX_HISTORY - 1)), cloneLayout(layout)],
+      future: [],
+    }));
+  }
+  function apply(next: FreeformBlock[], recordStep = true) {
+    if (!editable) return;
+    if (recordStep) record();
+    onLayout(next);
+  }
+  function remove(id: string) {
+    if (!editable || !layout.some(b => b.id === id)) return;
+    apply(layout.filter(b => b.id !== id));
+    if (selectedId === id) setSelectedId(null);
+  }
+  const undo = useCallback(() => {
+    if (!editable || !history.past.length) return;
+    const previous = history.past[history.past.length - 1];
+    setHistory(state => ({
+      past: state.past.slice(0, -1),
+      future: [...state.future.slice(-(MAX_HISTORY - 1)), cloneLayout(layout)],
+    }));
+    onLayout(cloneLayout(previous));
+  }, [editable, history.past, layout, onLayout]);
+  const redo = useCallback(() => {
+    if (!editable || !history.future.length) return;
+    const next = history.future[history.future.length - 1];
+    setHistory(state => ({
+      past: [...state.past.slice(-(MAX_HISTORY - 1)), cloneLayout(layout)],
+      future: state.future.slice(0, -1),
+    }));
+    onLayout(cloneLayout(next));
+  }, [editable, history.future, layout, onLayout]);
+
+  useEffect(() => {
+    function shortcuts(event: KeyboardEvent) {
+      const root = editorRef.current;
+      const target = event.target;
+      if (!editable || !root || !(target instanceof Node) || !root.contains(target) ||
+          !(event.ctrlKey || event.metaKey) || event.altKey) return;
+      // Native undo remains available when editing input text.
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z' && event.shiftKey && history.future.length) {
+        event.preventDefault(); redo();
+      } else if (key === 'z' && history.past.length) {
+        event.preventDefault(); undo();
+      } else if (key === 'y' && history.future.length) {
+        event.preventDefault(); redo();
+      }
+    }
+    window.addEventListener('keydown', shortcuts);
+    return () => window.removeEventListener('keydown', shortcuts);
+  // History is intentionally tied to this mounted editor; reopening starts a new session.
+  }, [editable, history.past.length, history.future.length, undo, redo]);
 
   function add(type: FreeformBlock['type'], content = '') {
     if (!editable || layout.length >= 32) return;
     const block = makeBlock(type, content, layout.length);
-    onLayout([...layout, block]);
+    apply([...layout, block]);
     setSelectedId(block.id);
   }
   function change(patch: Partial<FreeformBlock>) {
     if (!selected || !editable) return;
-    onLayout(layout.map(b => b.id === selected.id ? { ...b, ...patch } : b));
+    apply(layout.map(b => b.id === selected.id ? { ...b, ...patch } : b));
   }
   function moveZ(direction: -1 | 1) {
     if (!selected || !editable) return;
@@ -50,40 +118,46 @@ export function FreeformDesignEditor({
     if (target < 0 || target >= layout.length) return;
     const next = [...layout];
     [next[index], next[target]] = [next[target], next[index]];
-    onLayout(next);
+    apply(next);
   }
   async function upload(file: File | undefined) {
     if (!editable || !file) return;
     setUploadError('');
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
-        file.size > 110_000) {
-      setUploadError('Choose a PNG, JPG or WebP no larger than 110 KB.'); return;
-    }
-    const url = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result ?? ''));
-      reader.onerror = () => reject(new Error('Could not read image'));
-      reader.readAsDataURL(file);
-    }).catch(() => '');
-    if (!url.startsWith('data:image/')) {
-      setUploadError('Invalid image.'); return;
-    }
     if (layout.filter(b => b.type === 'IMAGE').length >= 6) {
       setUploadError('Maximum six images per invitation.'); return;
     }
-    add('IMAGE', url);
+    if (layout.length >= 32) {
+      setUploadError('Maximum 32 design elements.'); return;
+    }
+    try {
+      const url = await compressInvitationImage(file);
+      // The server also validates dimensions, signatures and total payload.
+      add('IMAGE', url);
+    } catch (error: unknown) {
+      setUploadError(error instanceof Error ? error.message : 'Could not process image.');
+    }
   }
 
-  return <div className="space-y-5">
+  return <div ref={editorRef} className="space-y-5">
     <div>
       <h3 className="font-serif text-2xl">Freeform design canvas</h3>
       <p className="text-xs leading-5 text-[#718276] mt-2">
         Drag elements anywhere within the invitation. Resize using the corner
         handle, or use arrow keys to nudge a selected block (Shift for larger steps).
+        Select a block to delete it, or use Delete/Backspace on a focused block.
+        Undo (Ctrl/Cmd+Z) and Redo (Ctrl/Cmd+Shift+Z) work while editing the canvas.
         The current layout is saved with the invitation and frozen when published.
       </p>
     </div>
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2" role="toolbar" aria-label="Design editing actions">
+      <button className="btn-secondary" type="button" disabled={!editable || !history.past.length}
+        onClick={undo} aria-label="Undo last design change"><Undo2 size={16}/> Undo</button>
+      <button className="btn-secondary" type="button" disabled={!editable || !history.future.length}
+        onClick={redo} aria-label="Redo last design change"><Redo2 size={16}/> Redo</button>
+      <button className="btn-secondary" type="button" disabled={!editable || !selected}
+        onClick={() => { if (selected) remove(selected.id); }} aria-label="Delete selected block">
+        <Trash2 size={16}/> Delete selected
+      </button>
       {([
         ['HEADING', 'Heading'], ['TEXT', 'Text'],
         ['DATE', 'Event date'], ['VENUE', 'Venue'], ['ORNAMENT', 'Decoration'],
@@ -102,10 +176,16 @@ export function FreeformDesignEditor({
           }}/>
       </label>
     </div>
+    <p className="text-xs text-[#718276]">
+      Upload PNG/JPG/WebP up to {(MAX_SOURCE_IMAGE_BYTES / 1024 / 1024).toFixed(0)} MB each.
+      Photos are resized and compressed automatically to at most
+      {(MAX_STORED_IMAGE_BYTES / 1000).toFixed(0)} KB per saved image; maximum six images.
+    </p>
     {uploadError && <p role="alert" className="text-red-700 text-sm">{uploadError}</p>}
     <FreeformCanvas event={event} sessions={sessions} design={design}
       editable={editable} selectedId={selectedId} onSelect={setSelectedId}
-      onChange={onLayout}/>
+      onChange={next => apply(next, false)} onGestureStart={record}
+      onDelete={remove}/>
     {selected && <div className="rounded-xl border p-4 space-y-4">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <h4 className="font-semibold">Selected: {selected.type.toLowerCase()}</h4>
@@ -116,8 +196,7 @@ export function FreeformDesignEditor({
             onClick={() => moveZ(1)}>Bring forward</button>
           <button type="button" className="btn-secondary" disabled={!editable}
             onClick={() => {
-              onLayout(layout.filter(b => b.id !== selected.id));
-              setSelectedId(null);
+              remove(selected.id);
             }}>Delete</button>
         </div>
       </div>
