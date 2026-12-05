@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { CalendarDays, Heart, MapPin, MailOpen, Sparkles } from 'lucide-react';
 import { eventDate } from '@/lib/events';
 import { INVITATION_TEMPLATES } from '@/lib/design';
+import { FreeformCanvas } from '@/components/freeform-canvas';
 import type { InvitationDraft, InvitationSnapshot } from '@/lib/design';
 
 type PreviewEvent = Pick<InvitationSnapshot['event'], 'title' | 'timezone'>;
@@ -38,7 +39,7 @@ export function InvitationPreview({ event, sessions, design, animate = true }: {
       )}
       {(!animate || opened) && (
         <div className={animate ? 'invitation-reveal' : ''}>
-          <article className="rounded-3xl overflow-hidden border shadow-xl" style={{
+          {design.layout?.length ? <FreeformCanvas event={event} sessions={sessions} design={design}/> : <article className="rounded-3xl overflow-hidden border shadow-xl" style={{
             backgroundColor: template.paper, color: template.ink,
             borderColor: design.accentColor,
           }}>
@@ -80,7 +81,7 @@ export function InvitationPreview({ event, sessions, design, animate = true }: {
                 </p>
               </div>
             </div>
-          </article>
+          </article>}
           {animate && <button type="button" className="text-sm text-[#607c6b] mt-4 underline underline-offset-4"
             onClick={() => setOpened(false)}>Close envelope</button>}
         </div>
