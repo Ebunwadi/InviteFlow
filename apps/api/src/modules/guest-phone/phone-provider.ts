@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { twilioWebhookUrl } from './twilio-webhook-signature';
 
 export class PhoneProviderError extends Error {
   constructor(public readonly httpStatus: number | null, code: string) {
@@ -104,7 +105,7 @@ export class PhoneProvider {
           'InviteFlow — ' + input.eventName + ' (' + input.sessionName + ').',
           'Your private event entry pass: ' + input.link,
           'Backup entry code: ' + input.code,
-          'To stop these messages, open your invitation and disable phone notifications.',
+          'Reply STOP to opt out, or use your invitation to update preferences.',
           'Please do not forward your pass.',
         ].join('\n'),
       });
@@ -126,11 +127,18 @@ export class PhoneProvider {
         }),
       });
     }
+    // A per-message callback works even if no Messaging Service is used.
+    // Twilio signs requests to this exact public HTTPS endpoint.
+    fields.StatusCallback = twilioWebhookUrl('status');
     const response = await postTwilio('api.twilio.com',
       '/2010-04-01/Accounts/' + account + '/Messages.json', fields,
       account, token);
     if (response.status < 200 || response.status >= 300) {
-      throw new PhoneProviderError(response.status, 'PHONE_MESSAGE_NOT_ACCEPTED');
+      // Twilio error 21610 means the recipient blocked messages at the
+      // sender/service level. Propagate only this well-defined opt-out case.
+      const reason = Number(response.result.code) === 21610
+        ? 'TWILIO_RECIPIENT_OPTED_OUT' : 'PHONE_MESSAGE_NOT_ACCEPTED';
+      throw new PhoneProviderError(response.status, reason);
     }
     const sid = response.result.sid;
     if (typeof sid !== 'string' || !/^SM[a-f0-9]{32}$/i.test(sid)) {

@@ -73,6 +73,21 @@ export class GuestPhoneService {
     if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
       throw new BadRequestException('Use an international E.164 phone number');
     }
+    // A reply of STOP to our sender overrides any old or new invitation
+    // consent. START only lifts suppression; the guest must explicitly opt in.
+    const suppressed = await this.db.phoneChannelSuppression.findFirst({
+      where: {
+        phone, clearedAt: null,
+        channel: { in: [
+          ...(dto.sms ? ['SMS' as const] : []),
+          ...(dto.whatsapp ? ['WHATSAPP' as const] : []),
+        ] },
+      },
+      select: { id: true },
+    });
+    if (suppressed) throw new ConflictException(
+      'This channel is opted out. Reply START to the original sender, then subscribe again.',
+    );
     const now = new Date();
     const started = await this.db.$transaction(async tx => {
       const invitation = await this.invitation(tx, dto.token);
@@ -135,9 +150,21 @@ export class GuestPhoneService {
       where: { partyId: invitation.partyId },
     });
     if (!pref || pref.status !== 'PENDING' ||
-        pref.verifyExpiresAt <= new Date()) {
+        pref.verifyExpiresAt <= new Date() ||
+        (!pref.smsEnabled && !pref.whatsappEnabled)) {
       throw new BadRequestException('Code expired or no pending request');
     }
+    const holds = await this.db.phoneChannelSuppression.findFirst({
+      where: {
+        phone: pref.phone, clearedAt: null,
+        channel: { in: [
+          ...(pref.smsEnabled ? ['SMS' as const] : []),
+          ...(pref.whatsappEnabled ? ['WHATSAPP' as const] : []),
+        ] },
+      },
+      select: { id: true },
+    });
+    if (holds) throw new ConflictException('This phone channel has opted out');
     // Increment before asking Twilio, making guessing rate-limited even if
     // a network error or the provider rejects the code.
     const claimed = await this.db.guestPhonePreference.updateMany({

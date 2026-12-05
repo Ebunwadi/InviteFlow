@@ -8,6 +8,7 @@ import { TeamAccessService } from '../team/team-access.service';
 import { GuestPhoneService } from './guest-phone.service';
 import { PhoneProvider } from './phone-provider';
 import { PhonePassWorker } from './phone-pass.worker';
+import { TwilioPhoneWebhooksService } from './twilio-webhooks.service';
 
 describe('Sprint 16 verified phone subscriptions and 48h message delivery (PostgreSQL)', () => {
   const db = new PrismaService();
@@ -19,6 +20,7 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
   const provider = new PhoneProvider();
   const service = new GuestPhoneService(db, provider);
   const worker = new PhonePassWorker(db, provider, access);
+  const hooks = new TwilioPhoneWebhooksService(db);
   const owners: string[] = [];
   const previous = {
     invite: process.env.INVITATION_LINK_SECRET,
@@ -28,6 +30,7 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
     from: process.env.TWILIO_SMS_FROM,
     sid: process.env.TWILIO_WHATSAPP_PASS_CONTENT_SID,
     whatsapp: process.env.TWILIO_WHATSAPP_FROM,
+    account: process.env.TWILIO_ACCOUNT_SID,
   };
 
   beforeAll(async () => {
@@ -36,11 +39,14 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
     process.env.EMAIL_DELIVERY_MODE = 'preview';
     process.env.PHONE_MESSAGING_MODE = 'twilio';
     process.env.TWILIO_SMS_FROM = '+447700900999';
+    process.env.TWILIO_ACCOUNT_SID = 'AC' + 'a'.repeat(32);
     process.env.TWILIO_WHATSAPP_FROM = '+447700900998';
     process.env.TWILIO_WHATSAPP_PASS_CONTENT_SID = 'HX' + 'a'.repeat(32);
     jest.spyOn(provider, 'beginVerification').mockResolvedValue(undefined);
     jest.spyOn(provider, 'checkVerification').mockResolvedValue(true);
-    jest.spyOn(provider, 'sendPass').mockResolvedValue({ providerId: 'SM' + 'b'.repeat(32) });
+    jest.spyOn(provider, 'sendPass').mockImplementation(async args => ({
+      providerId: args.channel === 'SMS' ? 'SM' + 'b'.repeat(32) : 'SM' + 'c'.repeat(32),
+    }));
     await db.$connect();
   });
 
@@ -58,6 +64,19 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
       }
       await db.user.deleteMany({ where: { id: { in: owners } } });
     }
+    // Provider-wide suppression and inbound receipt SIDs are independent of
+    // event cascade deletion. Clean fixtures so local repeated test runs
+    // cannot inherit a previous run's STOP or replay marker.
+    await db.phoneChannelSuppression.deleteMany({
+      where: { phone: '+447700900222' },
+    });
+    await db.twilioInboundEvent.deleteMany({
+      where: { messageSid: { in: [
+        'SM' + 'd'.repeat(32),
+        'SM' + 'e'.repeat(32),
+        'SM' + 'f'.repeat(32),
+      ] } },
+    });
     await db.$disconnect();
     for (const [key, value] of [
       ['INVITATION_LINK_SECRET', previous.invite],
@@ -67,6 +86,7 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
       ['TWILIO_SMS_FROM', previous.from],
       ['TWILIO_WHATSAPP_PASS_CONTENT_SID', previous.sid],
       ['TWILIO_WHATSAPP_FROM', previous.whatsapp],
+      ['TWILIO_ACCOUNT_SID', previous.account],
     ] as const) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -150,6 +170,76 @@ describe('Sprint 16 verified phone subscriptions and 48h message delivery (Postg
     }))).toBe(2);
     const history = await worker.history(owner.id, event.id);
     expect(history).toHaveLength(2);
+    expect(history.every(row => row.deliveryState === 'ACCEPTED')).toBe(true);
+    const smsJob = rows.find(row => row.channel === 'SMS')!;
+    const waJob = rows.find(row => row.channel === 'WHATSAPP')!;
+    const accountSid = 'AC' + 'a'.repeat(32);
+    const delivered = {
+      AccountSid: accountSid, MessageSid: 'SM' + 'b'.repeat(32),
+      MessageStatus: 'delivered', To: '+447700900222',
+    };
+    expect(await hooks.status(delivered)).toEqual({ processed: true });
+    expect(await hooks.status(delivered)).toEqual({ processed: false });
+    expect(await hooks.status({ ...delivered, MessageStatus: 'sent' }))
+      .toEqual({ processed: false }); // An out-of-order callback cannot regress.
+    expect(await hooks.status({
+      ...delivered, To: '+447700900777', MessageStatus: 'read',
+    })).toEqual({ processed: false }); // SID alone does not authorise mutation.
+    expect((await db.phonePassDeliveryJob.findUniqueOrThrow({
+      where: { id: smsJob.id },
+    })).deliveryState).toBe('DELIVERED');
+
+    const failed = {
+      AccountSid: accountSid, MessageSid: 'SM' + 'c'.repeat(32),
+      MessageStatus: 'undelivered', ErrorCode: '30005',
+      To: 'whatsapp:+447700900222',
+    };
+    expect(await hooks.status(failed)).toEqual({ processed: true });
+    expect((await db.phonePassDeliveryJob.findUniqueOrThrow({
+      where: { id: waJob.id },
+    })).deliveryErrorCode).toBe('30005');
+    expect(await hooks.status({ ...failed, MessageStatus: 'delivered' }))
+      .toEqual({ processed: false }); // Terminal failure must not regress.
+
+    expect(await hooks.inbound({
+      AccountSid: accountSid, MessageSid: 'SM' + 'd'.repeat(32),
+      From: '+447700900222',
+      To: '+447700900999', Body: 'STOP',
+      OptOutType: 'STOP',
+    })).toMatchObject({ processed: true, action: 'STOP' });
+    expect(await hooks.isSuppressed('+447700900222', 'SMS')).toBe(true);
+    expect(await service.status(invitation.token)).toMatchObject({
+      status: 'ACTIVE', sms: false, whatsapp: true,
+    });
+    await expect(service.subscribe({
+      token: invitation.token, phone: '+447700900222',
+      sms: true, whatsapp: true,
+    })).rejects.toThrow(); // STOP cannot be bypassed by an invitation.
+    expect(await hooks.inbound({
+      AccountSid: accountSid, MessageSid: 'SM' + 'e'.repeat(32),
+      From: '+447700900222',
+      To: '+447700900999', Body: 'START',
+      OptOutType: 'START',
+    })).toMatchObject({ processed: true, action: 'START' });
+    expect(await hooks.isSuppressed('+447700900222', 'SMS')).toBe(false);
+    expect(await hooks.inbound({
+      AccountSid: accountSid, MessageSid: 'SM' + 'd'.repeat(32),
+      From: '+447700900222', To: '+447700900999',
+      Body: 'STOP', OptOutType: 'STOP',
+    })).toEqual({ processed: false }); // Old STOP retry after START is ignored.
+    expect(await hooks.isSuppressed('+447700900222', 'SMS')).toBe(false);
+    // START clears the block, but deliberately does not re-enable SMS consent.
+    expect((await service.status(invitation.token)).sms).toBe(false);
+    expect(await hooks.inbound({
+      AccountSid: accountSid, MessageSid: 'SM' + 'f'.repeat(32),
+      From: 'whatsapp:+447700900222',
+      To: 'whatsapp:+447700900998', Body: 'STOP',
+      OptOutType: 'STOP',
+    })).toMatchObject({ processed: true, action: 'STOP' });
+    expect(await hooks.isSuppressed('+447700900222', 'WHATSAPP')).toBe(true);
+    expect(await service.status(invitation.token)).toMatchObject({
+      status: 'UNSUBSCRIBED', sms: false, whatsapp: false,
+    });
     const outsider = await db.user.create({ data: {
       email: 's16-stranger-' + tag + '@example.test',
       displayName: 'Outsider', passwordHash: 'fixture',

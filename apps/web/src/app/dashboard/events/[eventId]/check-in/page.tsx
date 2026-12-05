@@ -26,6 +26,10 @@ type PhoneDelivery = {
   id: string; sessionId: string; partyLabel: string; recipient: string;
   channel: 'SMS' | 'WHATSAPP'; status: string;
   acceptedAt: string | null; errorCode: string | null;
+  deliveryState: 'ACCEPTED' | 'SENT' | 'DELIVERED' | 'READ' |
+    'FAILED' | 'UNDELIVERED' | null;
+  deliveryUpdatedAt: string | null;
+  deliveryErrorCode: string | null;
 };
 type Admission = { admitted: boolean; alreadyCheckedIn: boolean; checkedAt: string };
 type QRDetection = { rawValue: string };
@@ -402,6 +406,13 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           <p className="text-xs text-[#718276] mt-1">
             {data?.sessions.find(session => session.id === row.sessionId)?.title}
           </p>
+          {row.deliveryState && <p className="mt-2 text-xs text-[#526e5c]">
+            Twilio delivery report: <strong>{row.deliveryState}</strong>
+            {row.deliveryUpdatedAt ? ' · ' +
+              new Date(row.deliveryUpdatedAt).toLocaleString('en-GB') : ''}
+          </p>}
+          {row.deliveryErrorCode && <p className="text-amber-800 mt-2">
+            Twilio delivery error: {row.deliveryErrorCode}</p>}
           {row.errorCode && <p className="text-amber-800 mt-2">
             Delivery needs attention: {row.errorCode}</p>}
         </article>)}

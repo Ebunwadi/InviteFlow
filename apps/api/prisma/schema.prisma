@@ -796,6 +796,16 @@ enum PhonePassChannel {
   WHATSAPP
 }
 
+/// Twilio's delivery result; ACCEPTED means only the provider accepted it.
+enum PhoneDeliveryReceiptStatus {
+  ACCEPTED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  UNDELIVERED
+}
+
 model GuestPhonePreference {
   id                 String             @id @default(uuid())
   partyId            String             @unique @map("party_id")
@@ -835,6 +845,9 @@ model PhonePassDeliveryJob {
   leaseUntil         DateTime?           @map("lease_until") @db.Timestamptz(6)
   providerId         String?             @map("provider_id") @db.VarChar(120)
   errorCode          String?             @map("error_code") @db.VarChar(120)
+  deliveryState      PhoneDeliveryReceiptStatus? @map("delivery_state")
+  deliveryUpdatedAt  DateTime?           @map("delivery_updated_at") @db.Timestamptz(6)
+  deliveryErrorCode  String?             @map("delivery_error_code") @db.VarChar(10)
   acceptedAt         DateTime?           @map("accepted_at") @db.Timestamptz(6)
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -846,5 +859,36 @@ model PhonePassDeliveryJob {
   @@unique([partyId, sessionId, channel])
   @@index([status, nextAttemptAt])
   @@index([sessionId, channel])
+  @@index([providerId])
   @@map("phone_pass_delivery_jobs")
+}
+
+
+/// A provider-side STOP blocks phone messaging across ALL events for this
+/// number and channel. START clears this hold but never re-enables opt-in.
+model PhoneChannelSuppression {
+  id           String          @id @default(uuid())
+  phone        String          @db.VarChar(16)
+  channel      PhonePassChannel
+  optedOutAt   DateTime        @map("opted_out_at") @db.Timestamptz(6)
+  clearedAt    DateTime?       @map("cleared_at") @db.Timestamptz(6)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([phone, channel])
+  @@index([channel, clearedAt])
+  @@map("phone_channel_suppressions")
+}
+
+
+/// Twilio may retry the same inbound STOP/START message. Persist the
+/// provider message SID atomically with its consent transition, preventing
+/// an old STOP retry from re-suppressing a phone after a later START.
+model TwilioInboundEvent {
+  messageSid   String          @id @map("message_sid") @db.VarChar(34)
+  channel      PhonePassChannel
+  command      String          @db.VarChar(5)
+  processedAt  DateTime        @default(now()) @map("processed_at") @db.Timestamptz(6)
+
+  @@map("twilio_inbound_events")
 }
