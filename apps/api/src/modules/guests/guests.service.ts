@@ -296,7 +296,8 @@ export class GuestsService {
         id: string; title: string; startsAt: string; endsAt: string | null;
         venueName: string | null; venueAddress: string | null;
       }>;
-      design: { templateKey: string; headline: string; message: string; accentColor: string };
+      design: { templateKey: string; headline: string; message: string; accentColor: string;
+        layout?: unknown[] };
     };
     const snapshot = invitation.publication.snapshot as unknown as PublicSnapshot;
     if (!snapshot?.event || !Array.isArray(snapshot.sessions) || !snapshot.design) {
@@ -308,6 +309,7 @@ export class GuestsService {
       design: {
         templateKey: snapshot.design.templateKey, headline: snapshot.design.headline,
         message: snapshot.design.message, accentColor: snapshot.design.accentColor,
+        layout: snapshot.design.layout ?? [],
       },
       sessions: snapshot.sessions.filter(s => allowed.has(s.id)).map(s => ({
         id: s.id, title: s.title, startsAt: s.startsAt, endsAt: s.endsAt,
