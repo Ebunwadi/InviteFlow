@@ -6,19 +6,23 @@ import { displayDateTime } from '@/lib/date-format';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Mail, RefreshCw, Send, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Mail, RefreshCw, Send, ShieldAlert } from 'lucide-react';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { api } from '@/lib/api';
 import type { GuestParty } from '@/lib/guests';
 import type { EventDetail } from '@/lib/events';
 import {
-  type EmailDelivery, type EmailDeliverySettings, emailStatusDescriptions,
+  type EmailDelivery, type EmailDeliverySettings, type EventEmailHistory,
+  eventEmailCategoryLabels, receiptStateLabels, emailStatusDescriptions,
 } from '@/lib/email-delivery';
 
 function DeliveryWorkspace({ eventId }: { eventId: string }) {
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [parties, setParties] = useState<GuestParty[]>([]);
   const [deliveries, setDeliveries] = useState<EmailDelivery[]>([]);
+  const [history, setHistory] = useState<EventEmailHistory[]>([]);
+  const [openMenuPartyId, setOpenMenuPartyId] = useState<string | null>(null);
+  const [partyPage, setPartyPage] = useState(1);
   const [settings, setSettings] = useState<EmailDeliverySettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -30,19 +34,23 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
   // Lightweight status updates: unlike a manual page refresh, this only
   // queries delivery jobs and does not reload the event or guest roster.
   const refreshStatuses = useCallback(async () => {
-    const jobs = await api<EmailDelivery[]>(`/events/${eventId}/email-deliveries`);
-    setDeliveries(jobs);
+    const [jobs, all] = await Promise.all([
+      api<EmailDelivery[]>(`/events/${eventId}/email-deliveries`),
+      api<EventEmailHistory[]>(`/events/${eventId}/email-deliveries/history`),
+    ]);
+    setDeliveries(jobs); setHistory(all);
   }, [eventId]);
 
   const refresh = useCallback(async () => {
-    const [nextEvent, nextParties, nextJobs, nextSettings] = await Promise.all([
+    const [nextEvent, nextParties, nextJobs, nextSettings, nextHistory] = await Promise.all([
       api<EventDetail>(`/events/${eventId}`),
       api<GuestParty[]>(`/events/${eventId}/guest-parties`),
       api<EmailDelivery[]>(`/events/${eventId}/email-deliveries`),
       api<EmailDeliverySettings>(`/events/${eventId}/email-deliveries/settings`),
+      api<EventEmailHistory[]>(`/events/${eventId}/email-deliveries/history`),
     ]);
     setEvent(nextEvent); setParties(nextParties);
-    setDeliveries(nextJobs); setSettings(nextSettings);
+    setDeliveries(nextJobs); setSettings(nextSettings); setHistory(nextHistory);
   }, [eventId]);
 
   useEffect(() => {
@@ -52,8 +60,9 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
       api<GuestParty[]>(`/events/${eventId}/guest-parties`),
       api<EmailDelivery[]>(`/events/${eventId}/email-deliveries`),
       api<EmailDeliverySettings>(`/events/${eventId}/email-deliveries/settings`),
-    ]).then(([ev, list, jobs, opts]) => {
-      if (active) { setEvent(ev); setParties(list); setDeliveries(jobs); setSettings(opts); }
+      api<EventEmailHistory[]>(`/events/${eventId}/email-deliveries/history`),
+    ]).then(([ev, list, jobs, opts, all]) => {
+      if (active) { setEvent(ev); setParties(list); setDeliveries(jobs); setSettings(opts); setHistory(all); }
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : 'Unable to load email deliveries.');
     }).finally(() => { if (active) setLoading(false); });
@@ -65,7 +74,7 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
   // reflect sends initiated in another tab. Stop polling when unmounted.
   // The browser manages the timer: no interval leaks, overlapping calls,
   // or extra requests when the tab is hidden.
-  const hasPendingDelivery = deliveries.some(job =>
+  const hasPendingDelivery = history.some(job =>
     job.status === 'QUEUED' || job.status === 'PROCESSING');
   useEffect(() => {
     if (loading) return;
@@ -76,8 +85,11 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
       if (cancelled || inFlight || document.visibilityState === 'hidden') return;
       inFlight = true;
       try {
-        const jobs = await api<EmailDelivery[]>(`/events/${eventId}/email-deliveries`);
-        if (!cancelled) setDeliveries(jobs);
+        const [jobs, all] = await Promise.all([
+          api<EmailDelivery[]>(`/events/${eventId}/email-deliveries`),
+          api<EventEmailHistory[]>(`/events/${eventId}/email-deliveries/history`),
+        ]);
+        if (!cancelled) { setDeliveries(jobs); setHistory(all); }
       } catch {
         // Quietly retain the last known status on transient network errors.
         // The explicit Refresh button remains available as a fallback.
@@ -114,6 +126,8 @@ function DeliveryWorkspace({ eventId }: { eventId: string }) {
       setDeliveries(old => [queued, ...old.filter(job => job.id !== queued.id)]
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
       // Worker results are refreshed automatically while this job is pending.
+      setOpenMenuPartyId(null);
+      await refreshStatuses();
       setNotice(settings?.mode === 'preview'
         ? 'Added to preview queue. No real email will be sent.'
         : 'Invitation queued for email delivery.');
