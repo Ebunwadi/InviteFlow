@@ -124,6 +124,18 @@ describe('Sprint 13 QR, special code and individual admissions — PostgreSQL', 
     });
     expect(sessions.sessions.find(s => s.id === later.id)?.entryOpen).toBe(false);
     await expect(gate.sessions(outsider.id, event.id)).rejects.toThrow(NotFoundException);
+    const rollCall = await gate.rollCall(supervisor.id, event.id, ceremony.id);
+    expect(rollCall.guests).toHaveLength(2);
+    expect(rollCall.guests.map(row => row.name)).toContain('Plus One');
+    expect(rollCall.guests.every(row => row.alreadyCheckedAt === null)).toBe(true);
+    const rosterText = JSON.stringify(rollCall);
+    expect(rosterText).not.toContain('private@example.test');
+    expect(rosterText).not.toContain(issued.token);
+    expect(rosterText).not.toContain('qrHash');
+    await expect(gate.rollCall(outsider.id, event.id, ceremony.id))
+      .rejects.toThrow(NotFoundException);
+    await expect(gate.rollCall(supervisor.id, event.id, randomUUID()))
+      .rejects.toThrow(NotFoundException);
 
     const ticket = await gate.guestPasses(issued.token);
     const current = ticket.passes.find(s => s.sessionId === ceremony.id)!;
@@ -171,6 +183,11 @@ describe('Sprint 13 QR, special code and individual admissions — PostgreSQL', 
     });
     expect(duplicate).toMatchObject({ admitted: false, alreadyCheckedIn: true });
     expect(await db.checkInRecord.count({ where: { sessionId: ceremony.id } })).toBe(1);
+    const updatedRollCall = await gate.rollCall(supervisor.id, event.id, ceremony.id);
+    expect(updatedRollCall.guests.find(row => row.name === 'Ada Okafor')?.alreadyCheckedAt)
+      .not.toBeNull();
+    expect(updatedRollCall.guests.find(row => row.name === 'Plus One')?.alreadyCheckedAt)
+      .toBeNull();
     expect((await gate.lookUp(supervisor.id, event.id, {
       sessionId: ceremony.id, credential: current.qr!,
     })).attendees.find(a => a.id === plusId)?.checkedAt).toBeNull();
