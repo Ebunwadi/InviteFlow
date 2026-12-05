@@ -63,7 +63,7 @@ export type RsvpQuestion = {
   id: string; label: string; kind: 'TEXT' | 'CHOICE';
   options: string[]; isRequired: boolean;
 };
-export type RsvpState = { response: RsvpResponse | null; closed: boolean; questions: RsvpQuestion[] };
+export type RsvpState = { response: RsvpResponse | null; closed: boolean; questions?: RsvpQuestion[] };
 export type RsvpSummary = {
   invitedParties: number; respondedParties: number; pendingParties: number;
   attendingParties: number; declinedParties: number; confirmedGuests: number;
