@@ -12,7 +12,15 @@ import {
 /** Excel/CSV formula injection must never execute from a guest-provided value. */
 export function safeCsv(value: unknown): string {
   let s = String(value ?? '').replace(/\r\n?/g, '\n');
-  if (/^[\s\u0000-\u001f]*[=+\-@]/.test(s)) s = "'" + s;
+  // Strip leading whitespace/control characters only for checking; retain
+  // the original value in the export. Avoid control characters in regexes.
+  const stripped = s.trimStart();
+  let index = 0;
+  while (index < stripped.length &&
+      (stripped.charCodeAt(index) < 32 || stripped.charCodeAt(index) === 127)) index++;
+  if (index < stripped.length && '=+-@'.includes(stripped.charAt(index))) {
+    s = "'" + s;
+  }
   return '"' + s.replace(/"/g, '""') + '"';
 }
 
