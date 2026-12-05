@@ -196,9 +196,10 @@ Create these fixtures:
 
 ## G. Email delivery, templates and campaigns
 
-- [ ] G01 — Create/edit/disable email templates for invitation,
-  verification, reset, reminders and updates.
-  **Expect:** configured content is used without code changes.
+- [ ] G01 — Create/edit/disable organiser-managed invitation, reminder
+  and event-update templates. **Expect:** configured content is used for
+  event messages without code changes. Verification/password-reset
+  templates are platform-managed, not editable by organisers.
 - [ ] G02 — In preview mode, queue an invitation email.
   **Expect:** PREVIEWED only; no real external message sent.
 - [ ] G03 — In staging Resend mode, send to an inbox you own.
@@ -221,6 +222,24 @@ Create these fixtures:
   counts correct without exposing recipient tokens.
 - [ ] G10 — Retry definitively FAILED invitation email via dashboard.
   **Expect:** requeued; uncertain REVIEW cannot be manually replayed.
+
+## G2. Post–Sprint 20 UX and delivery regression checks
+
+- [ ] G11 — Load more than 200 parties and page through 25 at a time.
+- [ ] G12 — Select 25 parties and confirm bulk link controls respect the limit.
+- [ ] G13 — Compose a private Email link from the guest list when an email exists.
+- [ ] G14 — Choose Reminder/Event update from Email Centre; the existing
+  consent-aware campaign composer should open without sending prematurely.
+- [ ] G15 — Verify auto-sent QR passes, reminders and team/guest notifications
+  appear in the unified event email history, alongside invitation emails.
+- [ ] G16 — Configure a signed Resend webhook, verify a delivered callback,
+  and reject forged/expired signatures. Gmail cannot verify final delivery.
+- [ ] G17 — Confirm retired account template editor/API cannot be used.
+- [ ] G18 — Check public sprint copy is gone; guests never need accounts.
+- [ ] G19 — Check numeric DD/MM/YYYY timestamps and click paper roll-call ticks;
+  ensure ticks are not recorded as digital admissions.
+- [ ] G20 — Designer must have obvious entry to drag, resize, upload and style.
+- [ ] G21 — Check phone-delivery explanation and pass-availability refresh.
 
 ## H. Sprint 20 automatic uncertain email recovery (Resend only)
 
