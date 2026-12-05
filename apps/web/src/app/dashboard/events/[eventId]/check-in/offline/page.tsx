@@ -42,6 +42,8 @@ function OfflineGate({ eventId }: { eventId: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [cameraOn, setCameraOn] = useState(false);
+  // The clock is updated outside React render, keeping the validity UI pure.
+  const [clock, setClock] = useState(0);
   const [serviceWorkerReady, setServiceWorkerReady] = useState(false);
   const cameraStream = useRef<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -56,7 +58,11 @@ function OfflineGate({ eventId }: { eventId: string }) {
 
   useEffect(() => {
     let live = true;
-    void refreshSaved().catch(() => {
+    void listOfflinePackages(eventId).then(items => {
+      if (!live) return;
+      setSavedSessions(items);
+      setSessionId(old => old || items[0]?.sessionId || '');
+    }).catch(() => {
       if (live) setError('Encrypted device storage unavailable. Use a supported browser.');
     });
     api<SessionList>('/events/' + eventId + '/check-in/sessions')
@@ -73,7 +79,13 @@ function OfflineGate({ eventId }: { eventId: string }) {
         .catch(() => { if (live) setNotice('Offline app shell could not be installed.'); });
     }
     return () => { live = false; };
-  }, [eventId, refreshSaved]);
+  }, [eventId]);
+
+  useEffect(() => {
+    const initial = window.setTimeout(() => setClock(Date.now()), 0);
+    const interval = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => { window.clearTimeout(initial); window.clearInterval(interval); };
+  }, []);
 
   function stopCamera() {
     if (pollTimer.current) clearTimeout(pollTimer.current);
@@ -176,8 +188,8 @@ function OfflineGate({ eventId }: { eventId: string }) {
   async function queueAdmission(attendeeId: string, name: string) {
     if (!packageData || !matched || !passphrase) return;
     const manifest = packageData.manifest;
-    if (Date.now() < Date.parse(manifest.entryOpensAt) ||
-        Date.now() >= Date.parse(manifest.expiresAt)) {
+    if (clock < Date.parse(manifest.entryOpensAt) ||
+        clock >= Date.parse(manifest.expiresAt)) {
       setError('Offline manifest is not currently valid for new admissions.'); return;
     }
     const guest = matched.pass.attendees.find(a => a.id === attendeeId);
@@ -313,8 +325,8 @@ function OfflineGate({ eventId }: { eventId: string }) {
   }))].filter((s, i, all) => all.findIndex(o => o.id === s.id) === i);
   const pending = packageData?.admissions.filter(a => a.status === 'PENDING') ?? [];
   const valid = !!packageData &&
-    Date.now() >= Date.parse(packageData.manifest.entryOpensAt) &&
-    Date.now() < Date.parse(packageData.manifest.expiresAt);
+    clock >= Date.parse(packageData.manifest.entryOpensAt) &&
+    clock < Date.parse(packageData.manifest.expiresAt);
 
   return <main className="shell py-10 pb-24 space-y-7">
     <Link href={'/dashboard/events/' + eventId + '/check-in'}
