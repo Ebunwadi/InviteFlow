@@ -7,8 +7,9 @@ import { ArrowLeft, CheckCircle2, History, Send, Save } from 'lucide-react';
 import { api } from '@/lib/api';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { InvitationPreview } from '@/components/invitation-preview';
+import { FreeformDesignEditor } from '@/components/freeform-design-editor';
 import { ACCENT_COLOURS, INVITATION_TEMPLATES } from '@/lib/design';
-import type { DesignEditorResponse, DesignPublication, EventRevision, InvitationDraft } from '@/lib/design';
+import type { DesignEditorResponse, DesignPublication, EventRevision, InvitationDraft, FreeformBlock } from '@/lib/design';
 import type { EventDetail } from '@/lib/events';
 
 function Designer({ eventId }: { eventId: string }) {
@@ -54,6 +55,29 @@ function Designer({ eventId }: { eventId: string }) {
     setDirty(true); setPreviewVersion(null); setNotice('');
   }
 
+  function patchLayout(layout: FreeformBlock[]) {
+    setDesign(current => current ? { ...current, layout } : current);
+    setDirty(true); setPreviewVersion(null); setNotice('');
+  }
+  function startFreeform() {
+    if (!design) return;
+    const blocks: FreeformBlock[] = [
+      { id: crypto.randomUUID(), type: 'HEADING', content: design.headline,
+        x: 12, y: 18, w: 76, h: 18, fontSize: 54,
+        font: 'serif', align: 'center', color: design.accentColor, rotation: 0 },
+      { id: crypto.randomUUID(), type: 'TEXT', content: design.message,
+        x: 13, y: 41, w: 74, h: 18, fontSize: 25,
+        font: 'sans', align: 'center', color: design.accentColor, rotation: 0 },
+      { id: crypto.randomUUID(), type: 'DATE', content: '',
+        x: 15, y: 67, w: 70, h: 10, fontSize: 22,
+        font: 'serif', align: 'center', color: design.accentColor, rotation: 0 },
+      { id: crypto.randomUUID(), type: 'VENUE', content: '',
+        x: 15, y: 79, w: 70, h: 10, fontSize: 18,
+        font: 'sans', align: 'center', color: design.accentColor, rotation: 0 },
+    ];
+    patchLayout(blocks);
+  }
+
   /** Queue scrolling until React has committed the selected historical version. */
   function viewPublishedVersion(version: DesignPublication) {
     setPreviewVersion(version);
@@ -84,6 +108,7 @@ function Designer({ eventId }: { eventId: string }) {
         headline: design.headline,
         message: design.message,
         accentColor: design.accentColor,
+        layout: design.layout ?? [],
       };
       await api(`/events/${eventId}/design`, { method: 'PUT', body: JSON.stringify(payload) });
       setDirty(false); setHasSavedDesign(true); setNeedsRepublish(!!latest); setNotice('Your invitation draft was saved.');
@@ -197,7 +222,32 @@ function Designer({ eventId }: { eventId: string }) {
             value={design.accentColor} onChange={e => patch('accentColor', e.target.value)}
             placeholder="#315c4a"/>
         </fieldset>
-        <p className="text-xs leading-6 text-[#748579]">The editor only accepts structured text and colours. Public HTML uploads and arbitrary styling are not supported.</p>
+        <div className="rounded-xl border p-4 space-y-3">
+          <h3 className="font-serif text-xl">Freeform designer</h3>
+          <p className="text-xs text-[#748579]">
+            Arrange text, dates, venues and images freely on an invitation canvas.
+            Published versions preserve their exact layout. Scripts, unsafe HTML
+            and external image URLs are never accepted.
+          </p>
+          {!(design.layout?.length) ? <button type="button"
+            className="btn-primary" disabled={!maySave || busy}
+            onClick={startFreeform}>Start drag-and-drop design</button>
+            : <>
+              <button type="button" className="btn-secondary" disabled={!maySave || busy}
+                onClick={() => {
+                  if (window.confirm('Return to classic layout? Freeform blocks in this draft will be discarded.')) {
+                    patchLayout([]);
+                  }
+                }}>Switch to classic layout</button>
+              <FreeformDesignEditor event={previewEvent}
+                sessions={previewSessions} design={design}
+                editable={maySave && !busy} onLayout={patchLayout}/>
+            </>}
+        </div>
+        <p className="text-xs leading-6 text-[#748579]">
+          Only structured, validated text and images are supported.
+          Public HTML and executable code are not.
+        </p>
       </section>
       <div ref={previewRef} id="invitation-preview" tabIndex={-1} className="scroll-mt-8 lg:self-stretch">
         <div className="lg:sticky lg:top-6 space-y-4">
