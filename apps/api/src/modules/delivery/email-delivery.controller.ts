@@ -1,18 +1,24 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { SessionGuard } from '../auth/session.guard';
-import { EventAccessGuard } from '../team/event-access.guard';
+import { EventAccessGuard, EventPermission } from '../team/event-access.guard';
 import type { RequestWithEventAccess } from '../team/event-access.guard';
 import { EmailDeliveryService } from './email-delivery.service';
 import { QueueEmailDto } from './dto/queue-email.dto';
 
 @Controller('events/:eventId/email-deliveries')
 @UseGuards(SessionGuard, EventAccessGuard)
+@EventPermission('MANAGE')
 export class EmailDeliveryController {
   constructor(private readonly deliveries: EmailDeliveryService) {}
 
   @Get('settings')
   settings(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
     return this.deliveries.settings((req.ownerForEvent ?? req.user.id), eventId);
+  }
+
+  @Get('history')
+  history(@Req() req: RequestWithEventAccess, @Param('eventId') eventId: string) {
+    return this.deliveries.history((req.ownerForEvent ?? req.user.id), eventId);
   }
 
   @Get()
