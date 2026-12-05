@@ -52,6 +52,8 @@ export function GuestCheckInPass({ token, accepted }: {
       accepted that session. Your QR and backup code become available
       <strong> 48 hours before the session</strong>. Present them to a
       supervisor at the gate. Keep both private.
+      Use the button below to check whether a pass has become available;
+      it does not create a new pass or invalidate an existing one.
     </p>
     {loading && <p className="mt-4" role="status">Loading your passes…</p>}
     {error && <p className="text-red-700 mt-4" role="alert">{error}</p>}
@@ -108,6 +110,6 @@ export function GuestCheckInPass({ token, accepted }: {
           .catch(cause => setError(cause instanceof Error
             ? cause.message : 'Could not refresh passes'))
           .finally(() => setLoading(false));
-      }}>Refresh passes</button>
+      }}>Check for available passes</button>
   </section>;
 }
