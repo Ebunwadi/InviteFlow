@@ -141,7 +141,7 @@ describe('InviteFlow design publication and event revisions', () => {
     const version1 = await designs.publish(owner.id, event.id);
     const snapshot1 = version1.snapshot as { design: { layout: typeof draft.layout } };
     expect(snapshot1.design.layout).toEqual(draft.layout);
-    const updated = { ...draft, layout: [{ ...block, x: 30, rotation: 15 }] };
+    const updated = { ...draft, layout: [{ ...block, x: 30, w: 70, rotation: 15 }] };
     await designs.save(owner.id, event.id, updated);
     expect((await designs.editor(owner.id, event.id)).needsRepublish).toBe(true);
     const version2 = await designs.publish(owner.id, event.id);
