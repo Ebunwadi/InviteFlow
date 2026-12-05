@@ -1,3 +1,4 @@
+import { displayDateTime } from '@/lib/date-format';
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -126,7 +127,7 @@ function Operations({ eventId }: { eventId: string }) {
         <h1 className="font-serif text-4xl mt-2">{report.eventName}</h1>
         <p className="text-sm mt-3 text-[#718276]">
           Delivery monitoring, exception review and attendance reporting.
-          Generated {new Date(report.generatedAt).toLocaleString('en-GB')}.
+          Generated {displayDateTime(report.generatedAt)}.
         </p>
       </div>
       <div className="flex flex-wrap gap-3">
@@ -199,7 +200,7 @@ function Operations({ eventId }: { eventId: string }) {
               </span>
               {issue.code && <div className="text-xs text-[#718276]">{issue.code}</div>}
             </td>
-            <td className="py-3 pr-3 text-xs">{new Date(issue.recordedAt).toLocaleString('en-GB')}</td>
+            <td className="py-3 pr-3 text-xs">{displayDateTime(issue.recordedAt)}</td>
             <td className="py-3">
               {issue.action === 'RETRY_FAILED_EMAIL' && report.eventStatus === 'PUBLISHED'
                 ? <button type="button" className="btn-secondary" disabled={busy}
