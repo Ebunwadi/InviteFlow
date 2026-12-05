@@ -179,7 +179,25 @@ function Designer({ eventId }: { eventId: string }) {
     <div className="grid lg:grid-cols-[.9fr_1.1fr] gap-7 mt-8 items-start">
       <section className="panel p-6 sm:p-8 space-y-6" aria-label="Invitation editor">
         <div><h2 className="font-serif text-2xl">Your design</h2>
-          <p className="text-sm text-[#738274] mt-2">Select a style. No coding required.</p></div>
+          <p className="text-sm text-[#738274] mt-2">Select a style, or build a custom invitation with drag-and-drop and image uploads.</p></div>
+        <div className="rounded-xl border-2 border-[#87a18a] bg-[#f1f7f0] p-5 space-y-3">
+          <h3 className="font-serif text-xl">Upload images &amp; move text freely</h3>
+          <p className="text-sm text-[#526a58]">
+            Open the visual designer, use <strong>+ Upload image</strong> or add a text block,
+            then drag it on the canvas. Select an element to resize, rotate, change fonts and colours.
+          </p>
+          <button type="button" className="btn-primary" disabled={!maySave || busy}
+            onClick={() => {
+              if (!(design.layout?.length)) startFreeform();
+              window.setTimeout(() => {
+                document.getElementById('freeform-workspace')?.scrollIntoView({
+                  behavior: 'smooth', block: 'start',
+                });
+              }, 0);
+            }}>
+            {design.layout?.length ? 'Continue editing your custom design' : 'Open drag-and-drop & image editor'}
+          </button>
+        </div>
         <fieldset disabled={!maySave || busy}>
           <legend className="label mb-3">Invitation template</legend>
           <div className="grid sm:grid-cols-3 gap-3">
@@ -223,8 +241,8 @@ function Designer({ eventId }: { eventId: string }) {
             value={design.accentColor} onChange={e => patch('accentColor', e.target.value)}
             placeholder="#315c4a"/>
         </fieldset>
-        <div className="rounded-xl border p-4 space-y-3">
-          <h3 className="font-serif text-xl">Freeform designer</h3>
+        <div id="freeform-workspace" className="rounded-xl border p-4 space-y-3 scroll-mt-8">
+          <h3 className="font-serif text-xl">Drag-and-drop workspace</h3>
           <p className="text-xs text-[#748579]">
             Arrange text, dates, venues and images freely on an invitation canvas.
             Published versions preserve their exact layout. Scripts, unsafe HTML
