@@ -2,46 +2,105 @@
 
 **Beautiful invitations. Meaningful celebrations.**
 
-InviteFlow is an event invitation and RSVP platform built as a TypeScript
-monorepo: **Next.js 16** frontend, **NestJS 11** API, **Prisma 7** and
-**PostgreSQL**.
+InviteFlow is a full-stack event invitation and guest-management platform. Organisers can design and publish personalised invitations, invite guests privately, collect RSVPs, manage seating and communications, and check guests in at the venue.
 
-**Project status:** Sprints 1–20 merged; post-Sprint 20 acceptance fixes under review. This repository is **not certified for public launch**. Complete `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md` before a real event. Real Twilio delivery and automatic Resend REVIEW recovery are disabled by default.
+Built with **Next.js 16**, **NestJS 11**, **TypeScript**, **Prisma 7**, and **PostgreSQL 16**.
 
-## Features
+> **Release status:** The application is a production candidate, not a certified public deployment. Automated tests and container smoke checks are part of CI; a real HTTPS staging deployment, provider tests, security/privacy review, and a database restore rehearsal are required before onboarding real events. SMS/WhatsApp sending and automatic recovery of uncertain Resend sends are disabled by default.
 
-- Organiser registration, login, and sliding HttpOnly server-side sessions.
-- Sprint 9 adds email verification, secure password recovery and account-email queueing.
-- Sprint 10 adds event-specific email templates with safe variables, curated layouts, previews and versioned guest invitation emails.
-- Sprint 11 adds verified guest reminders/updates opt-in and self-service unsubscribe; Sprint 15 adds scheduled delivery.
-- Sprint 12 adds email-first co-organiser and supervisor roles with secure onboarding and revocation.
-- Sprint 13 adds guest QR/special-code passes, role-scoped scanning, individual entry and audited corrections.
-- Sprint 14 adds verified, opted-in scheduled 48-hour QR entry pass emails containing a real PNG and backup special code.
-- Sprint 15 adds organiser-scheduled reminder and event-update campaigns, consent-checked delivery, cancellations and live status.
-- Sprint 16 adds independently verified guest phone opt-in and provider-gated SMS/WhatsApp 48-hour entry-pass link delivery.
-- Sprint 17 adds signed phone-provider callbacks, delivery receipts and STOP/START cross-event suppression.
-- Sprint 18 adds searchable/filtered guest lists, duplicate review, bulk link generation, session seating plans, custom RSVP questions and CSV exports.
-- Sprint 19 adds an organiser-only delivery health dashboard, controlled retry for definitively failed invitation emails, contact-free emergency paper roll call, operational CSV exports and mobile/desktop design previews.
-- Sprint 20 adds encrypted offline QR-code scanning and later server-verification sync, a bounded free-position drag-and-drop invitation studio, and opt-in Resend-idempotent recovery for uncertain emails.
-- **Every outgoing email type is configurable:** guest confirmation/welcome in the event studio; verification/reset in the account email studio. To prevent automatic email-link scanners from consuming tokens, confirmation requires a deliberate button click after opening the email link.
-- Multi-event management: event type, time zone, sessions, venues and publishing.
-- Versioned invitation designs and private, revocable invitation URLs.
-- Guest-party lists, allocated named seats, plus-ones and CSV import.
-- Guest RSVP attendance per named person and eligible event session.
-- Event/session capacity and concurrent submission protections, idempotent
-  retries and revision-checked edits.
-- Organiser response dashboard, activity analytics, owner-only CSV exports and
-  audited RSVP corrections.
-- Opt-in invitation email queue, preview mode, provider acceptance status and
-  safe handling of uncertain delivery results. WhatsApp sharing is manual.
+## What InviteFlow does
 
-## Development setup
+### Events and invitations
 
-Requirements: Node.js 22.12+ (see `.nvmrc`), npm, Docker + Compose.
+- Create and manage multiple events with time zones, venues, sessions, RSVP deadlines, capacities, and publication states.
+- Choose built-in invitation themes or build custom designs with drag-and-drop text, images, resizing, layering, rotation, and undo/redo.
+- Upload supported photos up to **10 MB**; the editor compresses them before saving (up to **350 KB** per stored image, up to six images per design).
+- Save drafts, publish immutable invitation versions, and issue private links associated with the correct published version.
+- Revoke or reissue guest invitations without making guests create an InviteFlow account.
+
+### Guest experience and planning
+
+- Organise individual guests and families, named seats, plus-ones, eligible sessions, and CSV guest imports.
+- Search, filter, review possible duplicates, and browse guest lists in pages.
+- Collect individual attendance decisions, session choices, and configurable RSVP answers, including optional dietary or accessibility requests.
+- Enforce capacity limits, RSVP deadlines, revision checks, and idempotent submissions.
+- Plan seating by session and export authorised seating, RSVP, and analytics reports.
+
+### Event teams and admission
+
+- Invite co-organisers and supervisors, including people without existing accounts, with role-scoped permissions.
+- Generate per-session QR passes and fallback special codes for confirmed attendees.
+- Check in individuals, block duplicate admissions, and audit authorised corrections.
+- Print an emergency roll call or prepare an encrypted offline gate roster for temporary network outages.
+- **Offline scans are provisional:** the server must verify each admission after reconnection. Offline devices cannot guarantee cross-device duplicate detection or live revocation awareness.
+
+### Email and notifications
+
+- Use event-specific templates for personal invitations, guest confirmation/welcome messages, reminders, updates, and entry-pass emails.
+- Send consent-aware scheduled communications; show queued, accepted, failed, and uncertain statuses in an event-wide delivery journal.
+- Integrate with **Resend** for production email. Signed delivery webhooks can report acceptance by the recipient's mail server; this is **not** evidence that the guest read the email.
+- Keep account verification and password-recovery messages **platform-managed**. Organisers cannot edit security emails.
+- Optionally enable verified SMS/WhatsApp entry-pass notifications through Twilio after configuration, consent, and provider testing.
+
+## Technology and repository structure
+
+| Component | Technology | Purpose |
+| --- | --- | --- |
+| Web | Next.js 16, React, TypeScript | Organiser dashboard, public guest invitations, visual design, admission screens |
+| API | NestJS 11, TypeScript | Authentication, event/guest workflows, permissions, check-in, webhook endpoints |
+| Database | PostgreSQL 16, Prisma 7 | Application data, encrypted-credential metadata, RSVP history, delivery queues |
+| Background processing | Database-backed jobs in NestJS | Account and event emails, campaigns, scheduled passes, optional phone notifications |
+| Containers | Docker, Docker Compose | Reproducible builds, API/web runtime, one-shot production migrations |
+| CI | GitHub Actions | Type checking, linting, tests, PostgreSQL integration and Docker smoke builds |
+
+\`\`\`text
+apps/
+  api/               NestJS API, Prisma schema and migrations
+  web/               Next.js application and public guest pages
+packages/
+  shared-types/      Shared workspace types
+deploy/
+  Dockerfile         Multi-stage API and web container build
+compose.production.yml
+docker-compose.yml   Local development PostgreSQL only
+docs/                Architecture decisions, acceptance tests and operations notes
+\`\`\`
+
+### Request flow
+
+\`\`\`text
+Browser
+  |
+  | HTTPS (single public origin)
+  v
+Reverse proxy / TLS
+  |
+  v
+Next.js web :3000
+  |
+  | same-origin /api/v1/* rewrite
+  v
+NestJS API :8001 (private network)
+  |
+  +----> Managed PostgreSQL (Prisma, TLS)
+  |
+  +----> Resend and optional Twilio
+  |
+  +----> Database-backed background jobs
+\`\`\`
+
+The browser does not need direct access to the NestJS port or the PostgreSQL database. The internal Next.js API rewrite target is set through \`API_INTERNAL_URL\` **at build time**.
+
+## Local development
+
+### Requirements
+
+- Node.js **22.12+** and npm (see \`.nvmrc\`)
+- Docker Engine or Docker Desktop with Compose
 
 From the repository root:
 
-```bash
+\`\`\`bash
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.local.example apps/web/.env.local
 npm ci
@@ -49,81 +108,22 @@ npm run db:up
 npm run db:generate
 npm run db:migrate
 npm run dev
-```
+\`\`\`
 
-On Windows PowerShell, use `Copy-Item` instead of `cp`.
+On Windows PowerShell, use \`Copy-Item\` instead of \`cp\`. For local development, replace the placeholder signing secrets in \`apps/api/.env\` with your own values.
 
-App: http://localhost:3000
+| Local endpoint | URL |
+| --- | --- |
+| Web app | http://localhost:3000 |
+| API | http://localhost:8001/api/v1 |
+| Liveness | http://localhost:8001/api/v1/health/live |
+| Database readiness | http://localhost:8001/api/v1/health/ready |
 
-API: http://localhost:8001/api/v1
+The development Compose file starts **PostgreSQL only**. Do not use its example database password for a production deployment.
 
-Readiness: http://localhost:8001/api/v1/health/ready
+### Useful commands
 
-Liveness: http://localhost:8001/api/v1/health/live
-
-For Sprint 7 email testing, add to `apps/api/.env`:
-
-```dotenv
-EMAIL_DELIVERY_MODE=preview
-EMAIL_WORKER_ENABLED=true
-PUBLIC_WEB_URL=http://localhost:3000
-```
-
-For Sprint 9, generate an additional independent signing secret and set
-`ACCOUNT_ACTION_SECRET` in `apps/api/.env`. See
-`docs/SPRINT-09-WALKTHROUGH.md` for the password-recovery and verification flows.
-
-Preview **never sends real mail** (including recovery messages). Resend
-requires provider credentials and a public HTTPS origin. Sprint 9 supports
-**test-only personal Gmail SMTP** with `http://localhost:3000` links when
-`NODE_ENV=development`. No tunnel is needed if the sender and recipient inboxes
-are accessed on the same laptop. See `docs/SPRINT-09-WALKTHROUGH.md`.
-Gmail mode is disabled in production.
-
-Sprint 10 shows three built-in email types (Invitation, Reminder, Event Update)
-and permits creating **independent custom email templates** as extra top-level
-cards beside them, not nested beneath a preset. Organisers can rename, edit,
-preview and delete their custom templates. Ad-hoc custom email sending is not
-yet enabled. Existing workflow-linked alternative designs can still be activated;
-new invitation emails use the active Invitation design. The delivery page automatically refreshes email
-status every two seconds while pending.
-
-Sprint 10: click **Email templates** in an event to edit and preview invitation,
-reminder and event-update emails. Saved Invitation designs are used for newly
-queued guest invitations. Reminder and update sending is implemented in Sprint 15.
-See `docs/SPRINT-10-WALKTHROUGH.md`.
-
-Sprint 11: attending guests can optionally enter an email address for reminders
-and updates on the invitation page. The mailbox must be confirmed before
-activation. A welcome email includes the RSVP link and a no-login unsubscribe.
-Existing Gmail localhost testing continues to work; no new secrets are required.
-See `docs/SPRINT-11-WALKTHROUGH.md`.
-
-Sprint 12: **Event team** can invite anyone by email, even without a
-registered InviteFlow account. InviteFlow creates a locked pending account,
-queues a configurable team invitation email, and the recipient chooses their
-name and password before accepting. Existing users sign in and accept;
-supervisors only see the read-only invited/accepted guest roster.
-See `docs/SPRINT-12-WALKTHROUGH.md`.
-
-Sprint 13: guests see session-specific QR and fallback codes within 48 hours
-of the event session. Organisers, co-organisers and supervisors use **Gate
-check-in** to admit individuals and reject duplicate entries. Managers can
-reverse mistaken scans with audited reasons. See
-`docs/SPRINT-13-WALKTHROUGH.md`.
-
-Sprint 14: a durable worker automatically emails a **real QR PNG**, backup
-special code and accepted attendees, once each accepted session enters its
-final 48 hours. Automatic delivery requires a **verified, opted-in reminder
-email**; unverified contact addresses are never used. Organisers can edit the
-new **Guest QR entry pass** email template and review live delivery status in
-Gate check-in. Automatic SMS and WhatsApp QR sending is **not enabled**;
-verified phone onboarding and provider compliance remain necessary. See
-`docs/SPRINT-14-WALKTHROUGH.md`.
-
-## Common commands
-
-```bash
+\`\`\`bash
 npm run dev
 npm run typecheck
 npm run lint
@@ -132,86 +132,114 @@ npm run test:integration -w @inviteflow/api
 npm run build
 npm run db:generate
 npm run db:migrate
-```
+npm run db:studio
+npm run db:down
+\`\`\`
 
-Integration tests require the local PostgreSQL database. CI uses a disposable
-PostgreSQL 16 instance, generates the Prisma client, deploys migrations, runs
-typecheck/lint/tests and verifies production builds.
+Integration tests need a reachable test PostgreSQL database. CI provisions a disposable database and runs migrations before its tests.
 
-## Architecture
+## Environment configuration
 
-```text
-Browser
-  |
-  v
-Next.js (:3000) -- same-origin /api/v1/* proxy --> NestJS (:8001)
-    |                                               |
-    |                                               v
-    |                                        PostgreSQL (Prisma)
-    |                                               |
-    |                                               v
-    |                                          Email job queue
-    |                                               |
-    |                                               v
-    |                                         Email worker (opt-in)
-    v
-Private guest invitation pages
-```
+Use \`apps/api/.env.example\` as the local reference. **Never commit secrets or share a production environment file.**
 
-Only hashes of organiser session cookies and invitation bearer credentials
-are stored in PostgreSQL. Guests do not need accounts to respond.
+| Variable | Purpose |
+| --- | --- |
+| \`NODE_ENV\` | \`development\`, \`test\`, or \`production\` |
+| \`DATABASE_URL\` | PostgreSQL connection URI; production requires remote PostgreSQL with TLS |
+| \`FRONTEND_URL\` | Exact canonical HTTPS browser origin in production |
+| \`PUBLIC_WEB_URL\` | Exact canonical HTTPS origin used for guest links and webhooks |
+| \`INVITATION_LINK_SECRET\` | Independent random secret for private invitation links |
+| \`ACCOUNT_ACTION_SECRET\` | Different random secret for account verification/recovery links |
+| \`SESSION_DAYS\`, \`SESSION_MAX_DAYS\` | Idle and absolute session lifetimes |
+| \`EMAIL_DELIVERY_MODE\` | \`preview\` (no real sends) or \`resend\` in production; \`gmail\` is development-only |
+| \`EMAIL_WORKER_ENABLED\` | Enables database-backed email jobs on the running API instance |
+| \`RESEND_API_KEY\`, \`EMAIL_FROM\` | Real email provider key and verified sender address |
+| \`RESEND_WEBHOOK_SECRET\` | Secret for signature-verified delivery receipts from Resend |
+| \`EMAIL_SAFE_RETRY_ENABLED\` | Opt-in, bounded Resend-only recovery of uncertain email outcomes; default \`false\` |
+| \`PHONE_MESSAGING_MODE\`, \`PHONE_WORKER_ENABLED\` | Optional phone features; default \`disabled\` / \`false\` |
+| \`TWILIO_*\` | Provider credentials, Verify service, sender and approved template when phone delivery is enabled |
+| \`API_INTERNAL_URL\` | Server-side Next.js proxy destination, e.g. \`http://api:8001\` in production Compose |
 
-## Deployment reference
+Generate **two separate** signing secrets with a command like:
 
-See:
-- `docs/SPRINT-08-DEPLOYMENT-RUNBOOK.md`: first deployment, HTTPS proxy,
-  migrations, smoke tests, backups and rollback.
-- `docs/ADR-008-production-runtime-and-deployment.md`: deployment choices
-  and security trade-offs.
-- `deploy/Dockerfile` and `compose.production.yml`: non-root container
-  images and a separate one-shot migration service.
-- `docs/SPRINT-07-WALKTHROUGH.md`: safe email preview and Resend setup.
-- `docs/SPRINT-09-WALKTHROUGH.md`: account verification and password recovery.
-- `docs/SPRINT-10-WALKTHROUGH.md`: per-event email template editing, safe variables, previews and delivery.
-- `docs/SPRINT-11-WALKTHROUGH.md`: verified guest consent, welcome email and unsubscribe.
-- `docs/SPRINT-12-WALKTHROUGH.md`: team invitations, event RBAC and supervisor roster.
-- `docs/SPRINT-13-WALKTHROUGH.md`: QR gate passes, fallback codes and individual check-in.
-- `docs/SPRINT-14-WALKTHROUGH.md`: automatic 48-hour QR emails, opt-in and Gmail QA.
-- `docs/SPRINT-15-WALKTHROUGH.md`: scheduled reminder/update campaigns, consent and QA.
-- `docs/SPRINT-16-WALKTHROUGH.md`: verified phone consent and SMS/WhatsApp delivery.
-- `docs/SPRINT-17-WALKTHROUGH.md`: signed Twilio callbacks, phone delivery receipts and STOP/START protection.
-- `docs/SPRINT-18-WALKTHROUGH.md`: seating, RSVP questions, guest list enhancements and testing.
-- `docs/SPRINT-19-WALKTHROUGH.md`: operations, emergency roll call and release feature freeze.
-- `docs/RELEASE-ACCEPTANCE-CHECKLIST.md`: top-level release acceptance gates.
-- `docs/SPRINT-20-WALKTHROUGH.md`: offline scanner, freeform canvas and Resend retry architecture.
-- `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md`: exact end-to-end manual test cases for all 20 sprints.
-- `docs/POST-SPRINT20-ACCEPTANCE-FIXES.md`: the 11 findings and release-test steps, plus Resend webhook setup.
+\`\`\`bash
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+\`\`\`
 
-Production environment values must be stored **outside Git**. Run
-`docker compose --env-file /secure/inviteflow.env -f compose.production.yml
-config --quiet` to validate the resolved deployment definition.
-Prisma production migrations use `prisma migrate deploy`; never
-`migrate reset` in production.
+Run it twice, one value for each secret. Keep these stable: rotating the invitation secret can invalidate previously issued guest links.
 
-## Release blockers and security
+For safe local email testing, use \`EMAIL_DELIVERY_MODE=preview\`. Preview mode does **not** send real verification, recovery, or guest emails.
 
-The API uses production-only HTTPS configuration checks, secure
-`__Host-` cookies, origin validation, DB readiness checks and privacy-safe
-request IDs/logging. These are useful controls, but **not a replacement for
-a security review**.
+## Production deployment
 
-Before inviting real public users or handling personal data at scale:
-- Complete staging and mailbox verification of Sprint 9 email verification and
-  password recovery, plus privileged-account access-recovery policy.
-- Test an HTTPS deployment, managed PostgreSQL TLS, encrypted backups and a
-  real restore/rollback procedure.
-- Confirm GDPR retention/deletion rules for guests, exported CSV files,
-  submissions, audit history and email delivery records.
-- Put shared, distributed login rate limiting and upstream edge protection
-  in place if running multiple API instances.
-- Verify sender domain, provider behaviour and signed delivery/bounce webhooks;
-  provider **ACCEPTED** does not guarantee inbox **DELIVERED**.
-- Add external monitoring/alerts and conduct accessibility, performance and
-  penetration testing in the intended hosting environment.
+The repository provides a reference **Docker Compose deployment** with a separate one-shot migration service and managed PostgreSQL. A small Linux server with an HTTPS reverse proxy is one option; managed container hosting is another.
 
-Sprints and design decisions are documented under `docs/`.
+### Prepare infrastructure
+
+1. Register a domain and configure DNS.
+2. Provision a **managed PostgreSQL** database with TLS, encrypted backups and a tested restore path; use separate staging and production databases.
+3. Provision a host for the web and API containers. Expose **only HTTPS** via a reverse proxy; keep ports 3000, 8001 and 5432 off the public internet.
+4. Create a production environment file **outside the repository**, e.g. \`/secure/inviteflow.env\`, readable only by administrators.
+5. Set distinct secrets, the HTTPS domain values and the database URI (with \`sslmode=require\` or stronger verification where supported).
+6. Initially use \`EMAIL_DELIVERY_MODE=preview\`, \`EMAIL_WORKER_ENABLED=false\`, \`EMAIL_SAFE_RETRY_ENABLED=false\`, and \`PHONE_MESSAGING_MODE=disabled\`.
+
+### Build and start
+
+From a checked-out production release on the server:
+
+\`\`\`bash
+docker compose --env-file /secure/inviteflow.env -f compose.production.yml config --quiet
+docker compose --env-file /secure/inviteflow.env -f compose.production.yml build
+docker compose --env-file /secure/inviteflow.env -f compose.production.yml up -d
+docker compose --env-file /secure/inviteflow.env -f compose.production.yml ps
+\`\`\`
+
+The \`migrate\` service executes \`prisma migrate deploy\` before the API starts. The API readiness check must pass before the web service starts. **Never run \`prisma migrate reset\` against production data.** Review SQL migrations and take a database snapshot before each release that changes the schema.
+
+Terminate TLS at a reverse proxy forwarding to \`127.0.0.1:3000\`. **Do not log complete request URLs** at the proxy: private invitation bearer tokens appear in URL paths such as \`/invite/:token\`.
+
+### Enable real email
+
+Once HTTPS, the sender domain and staging tests are working:
+
+1. Verify your sending domain and configure its recommended DNS records with Resend.
+2. Set \`EMAIL_DELIVERY_MODE=resend\`, \`RESEND_API_KEY\`, and \`EMAIL_FROM\`.
+3. Register a signed callback at \`https://YOUR_DOMAIN/api/v1/webhooks/resend\` and set \`RESEND_WEBHOOK_SECRET\`.
+4. Enable \`EMAIL_WORKER_ENABLED=true\` on **one API instance** and test verification, password reset, invitations, guest opt-in, campaigns and scheduled QR passes.
+5. Keep \`EMAIL_SAFE_RETRY_ENABLED=false\` until provider-side idempotency tests pass. Enable phone delivery separately only after Twilio verification, consent and real-device tests.
+
+A provider's \`ACCEPTED\` status is not proof of inbox delivery. A signed \`DELIVERED\` callback means the recipient's mail server accepted the message; it does not prove the recipient saw it.
+
+### Release and operations
+
+- Deploy a reviewed commit or version tag, not an untested local build.
+- Run automated tests, snapshot production data before schema changes, deploy, then perform a browser and API smoke test over HTTPS.
+- Monitor web/API availability, HTTP failures, database connections, email queue lag, ambiguous delivery outcomes, storage, and backup completion.
+- Keep a documented incident response, privacy/retention policy and rollback procedure. Application rollback must remain compatible with already-applied schema migrations.
+- Start with **one API replica**: current rate limiting is process-local and background workers live inside the API process. Multi-instance scaling requires deliberate changes to rate limiting and job orchestration.
+- Invitations and optional RSVP dietary/accessibility answers contain personal information. Restrict access, retention, exports, and incident logs accordingly.
+
+## Testing and release gates
+
+Before using InviteFlow for a real event:
+
+- Complete [the full end-to-end manual test plan](docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md) and [release acceptance checklist](docs/RELEASE-ACCEPTANCE-CHECKLIST.md) in a dedicated HTTPS staging environment.
+- Test two-device offline gate sync, duplicate prevention, revocation, and the actual scanner browser/device combinations.
+- Test Resend delivery/bounce callbacks, consent, and every security-email flow with mailboxes you control.
+- Restore a real database backup into staging; verify secure cookies, access controls, logs, accessibility and realistic guest loads.
+- Keep untested phone integrations **disabled** at launch rather than treating optional features as verified.
+
+## Additional documentation
+
+- [Architecture and production runtime decision](docs/ADR-008-production-runtime-and-deployment.md)
+- [Authentication and session design](docs/ADR-001-sessions.md)
+- [Event lifecycle](docs/ADR-002-event-lifecycle.md)
+- [Invitation publication](docs/ADR-003-invitation-publication.md)
+- [Private invitations](docs/ADR-004-private-guest-invitations.md)
+- [RSVP transaction design](docs/ADR-005-rsvp-transactions.md)
+- [Email delivery queue design](docs/ADR-007-email-delivery-queue.md)
+- [Complete end-to-end acceptance plan](docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md)
+
+## License
+
+This is a private project. No open-source license has been granted.
