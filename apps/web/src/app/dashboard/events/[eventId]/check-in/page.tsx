@@ -1,5 +1,8 @@
 'use client';
 
+import { displayDateTime } from '@/lib/date-format';
+
+
 import { useCallback, useEffect, useRef, useState, type SubmitEventHandler } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -266,7 +269,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
       className="inline-flex gap-2 items-center text-sm text-[#637a6b]">
       <ArrowLeft size={16}/> Guest roster
     </Link>
-    <p className="eyebrow mt-9">Sprint 13 · Guest entry</p>
+    <p className="eyebrow mt-9">Guest entry</p>
     <h1 className="font-serif text-4xl mt-3">Gate check-in</h1>
     <div className="mt-4 flex flex-wrap gap-3">
       <Link className="btn-secondary" href={'/dashboard/events/' + eventId + '/check-in/roll-call'}>
@@ -295,7 +298,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           setLookup(null); setCredential(''); setError(''); setNotice('');
         }}>
         {data?.sessions.map(s => <option value={s.id} key={s.id}>
-          {s.title} — {new Date(s.startsAt).toLocaleString('en-GB')}
+          {s.title} — {displayDateTime(s.startsAt)}
         </option>)}
       </select>
       {!data?.sessions.length && <p className="text-sm mt-4">
@@ -348,7 +351,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
     {access?.canManage && <section className="panel p-6 sm:p-8 mt-7">
       <div className="flex items-start gap-4 justify-between flex-wrap">
         <div>
-          <p className="eyebrow">Sprint 14 · 48-hour email</p>
+          <p className="eyebrow">48-hour entry-pass email</p>
           <h2 className="font-serif text-2xl mt-2">Scheduled QR pass emails</h2>
         </div>
         <button className="btn-secondary" type="button"
@@ -378,7 +381,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           <p className="text-[#718276] mt-1">{row.recipient}</p>
           <p className="text-xs text-[#718276] mt-1">
             {data?.sessions.find(session => session.id === row.sessionId)?.title}
-            {' · '}Release {new Date(row.dueAt).toLocaleString('en-GB')}
+            {' · '}Release {displayDateTime(row.dueAt)}
           </p>
           {row.errorCode && <p className="text-amber-800 mt-2">
             Delivery needs attention: {row.errorCode}
@@ -390,7 +393,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
     {access?.canManage && <section className="panel p-6 sm:p-8 mt-7">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <p className="eyebrow">Sprint 16 · verified phone consent</p>
+          <p className="eyebrow">Verified phone notifications</p>
           <h2 className="font-serif text-2xl mt-2">Phone entry-pass messages</h2>
         </div>
         <button className="btn-secondary" type="button"
@@ -421,7 +424,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
           {row.deliveryState && <p className="mt-2 text-xs text-[#526e5c]">
             Twilio delivery report: <strong>{row.deliveryState}</strong>
             {row.deliveryUpdatedAt ? ' · ' +
-              new Date(row.deliveryUpdatedAt).toLocaleString('en-GB') : ''}
+              displayDateTime(row.deliveryUpdatedAt) : ''}
           </p>}
           {row.deliveryErrorCode && <p className="text-amber-800 mt-2">
             Twilio delivery error: {row.deliveryErrorCode}</p>}
@@ -450,7 +453,7 @@ function GateCheckIn({ eventId }: { eventId: string }) {
               Plus-one
             </span>}
             {attendee.checkedAt && <p className="text-xs text-[#315c4a] mt-1">
-              Checked in {new Date(attendee.checkedAt).toLocaleString('en-GB')}
+              Checked in {displayDateTime(attendee.checkedAt)}
             </p>}
           </div>
           {!attendee.checkedAt

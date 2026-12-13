@@ -103,8 +103,11 @@ export function GuestPhonePreferences({ token, rsvpStatus }: {
     {notice && <p role="status" className="mt-4 text-sm text-[#285d42]">{notice}</p>}
 
     {status && !status.available && <p className="mt-5 text-sm text-[#718176]">
-      Phone delivery is not configured for this event platform yet.
-      Your email notifications and invitation link are still available.
+      Optional SMS and WhatsApp notifications are not switched on for InviteFlow yet.
+      The platform administrator must configure and approve the phone messaging
+      provider before guests can verify numbers and opt in.
+      You can still view your invitation and retrieve your entry QR code or backup
+      code here when they become available, without a phone subscription.
     </p>}
     {rsvpStatus !== 'ATTENDING' && status?.available && <p className="mt-5 text-sm text-[#718176]">
       Accept the invitation above to request phone notifications.

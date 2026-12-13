@@ -33,7 +33,7 @@ function Roster({ eventId }: { eventId: string }) {
     <Link href="/dashboard" className="inline-flex gap-2 text-sm items-center">
       <ArrowLeft size={16}/> Dashboard
     </Link>
-    <p className="eyebrow mt-9">Invited guests · Sprint 13</p>
+    <p className="eyebrow mt-9">Invited guests</p>
     <h1 className="font-serif text-4xl mt-3">Invited &amp; accepted guests</h1>
     {access && <p className="mt-3 text-[#718276]">
       Your role: {teamRoleLabel(access.role)}. This roster is read-only.

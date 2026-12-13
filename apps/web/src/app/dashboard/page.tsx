@@ -92,9 +92,6 @@ export default function Dashboard() {
         <Link className="btn-primary" href="/dashboard/events/new"><PlusCircle size={18}/> Create event</Link>
       </div>
       <div className="mt-7">
-        <Link className="btn-secondary" href="/dashboard/account/email-templates">
-          Configure account emails · Verification & password recovery
-        </Link>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-10" aria-busy={summaryLoading}>
         {cards.map(({ icon: Icon, label, value, detail }) => (

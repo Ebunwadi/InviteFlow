@@ -1,5 +1,8 @@
 'use client';
 
+import { displayDateTime } from '@/lib/date-format';
+
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -336,7 +339,7 @@ function OfflineGate({ eventId }: { eventId: string }) {
       <ArrowLeft size={16}/> Gate check-in
     </Link>
     <div>
-      <p className="eyebrow">Sprint 20 · Encrypted offline gate</p>
+      <p className="eyebrow">Encrypted offline gate</p>
       <h1 className="font-serif text-4xl mt-2">Offline digital scanning</h1>
       <p className="text-sm mt-3 text-[#718276]">
         Scan and provisionally record guests without a network connection,
@@ -391,7 +394,7 @@ function OfflineGate({ eventId }: { eventId: string }) {
         {packageData.manifest.passes.reduce((n, p) => n + p.attendees.length, 0)} attendees
       </p>
       <p className="text-xs text-[#718276]">
-        Expires {new Date(packageData.manifest.expiresAt).toLocaleString('en-GB')}.
+        Expires {displayDateTime(packageData.manifest.expiresAt)}.
         {packageData.manifest.skippedOutdatedPasses > 0 &&
           ' ' + packageData.manifest.skippedOutdatedPasses +
           ' outdated passes excluded — refresh guest links.'}

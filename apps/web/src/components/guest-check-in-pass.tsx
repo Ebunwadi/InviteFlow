@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { displayDateTime } from '@/lib/date-format';
 import { qrSvgPath } from '@/lib/check-in-qr';
 
 type GuestPass = {
@@ -52,6 +53,8 @@ export function GuestCheckInPass({ token, accepted }: {
       accepted that session. Your QR and backup code become available
       <strong> 48 hours before the session</strong>. Present them to a
       supervisor at the gate. Keep both private.
+      Use the button below to check whether a pass has become available;
+      it does not create a new pass or invalidate an existing one.
     </p>
     {loading && <p className="mt-4" role="status">Loading your passes…</p>}
     {error && <p className="text-red-700 mt-4" role="alert">{error}</p>}
@@ -64,16 +67,12 @@ export function GuestCheckInPass({ token, accepted }: {
         key={pass.sessionId}>
         <h3 className="font-serif text-xl">{pass.sessionTitle}</h3>
         <p className="text-sm mt-1 text-[#718276]">
-          {new Date(pass.startsAt).toLocaleString('en-GB', {
-            dateStyle: 'full', timeStyle: 'short',
-          })}
+          {displayDateTime(pass.startsAt)}
         </p>
         {!pass.released
           ? <p className="text-sm mt-4 text-[#5c6e5f]">
             Your pass becomes available{' '}
-            <strong>{new Date(pass.availableAt).toLocaleString('en-GB', {
-              dateStyle: 'medium', timeStyle: 'short',
-            })}</strong>. Return here then.
+            <strong>{displayDateTime(pass.availableAt)}</strong>. Return here then.
           </p>
           : <>
             <p className="text-sm text-[#718276] mt-3">
@@ -108,6 +107,6 @@ export function GuestCheckInPass({ token, accepted }: {
           .catch(cause => setError(cause instanceof Error
             ? cause.message : 'Could not refresh passes'))
           .finally(() => setLoading(false));
-      }}>Refresh passes</button>
+      }}>Check for available passes</button>
   </section>;
 }

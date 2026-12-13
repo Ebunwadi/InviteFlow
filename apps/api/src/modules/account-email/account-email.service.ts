@@ -26,12 +26,12 @@ export class AccountEmailService {
     const signed = actionToken(purpose, id, nonce);
     const expiresAt = new Date(Date.now() +
       (purpose === 'VERIFY_EMAIL' ? VERIFY_LIFETIME_MS : RESET_LIFETIME_MS));
-    const configured = await tx.accountEmailTemplate.findUnique({
-      where: { userId_purpose: { userId, purpose } },
-    });
-    // A pending security email keeps the design present at request time.
-    const snapshot = snapshotEmailTemplate(purpose, configured?.version ?? 0,
-      configured ?? defaultAccountTemplate(purpose));
+    // Account verification and password recovery are security-critical
+    // platform messages, not event-organiser customisable emails.
+    // Previously saved organiser designs remain in legacy storage but
+    // are never used for new account actions.
+    const snapshot = snapshotEmailTemplate(purpose, 0,
+      defaultAccountTemplate(purpose));
     await tx.accountActionToken.create({
       data: { id, userId, recipient, purpose, nonce,
         tokenHash: actionTokenHash(signed), expiresAt,

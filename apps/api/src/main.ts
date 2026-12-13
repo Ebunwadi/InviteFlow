@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { json, urlencoded } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { AppModule } from './app.module';
 import { validateRuntimeConfig } from './config/runtime-config';
@@ -12,7 +13,19 @@ import { requestLogging } from './observability/request-logging';
 async function bootstrap(): Promise<void> {
   // Validate before accepting requests or establishing DB connections.
   validateRuntimeConfig();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true, bodyParser: false });
+  // Only invitation designs are allowed a larger JSON body. Every other
+  // JSON/form request retains the usual 100 KB limit to resist oversized
+  // inputs. The Resend webhook needs the EXACT signed raw JSON bytes.
+  app.use('/api/v1/events/:eventId/design', json({ limit: '4mb' }));
+  app.use('/api/v1/webhooks/resend', json({
+    limit: '100kb',
+    verify: (req, _res, body) => {
+      (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(body);
+    },
+  }));
+  app.use(json({ limit: '100kb' }));
+  app.use(urlencoded({ extended: true, limit: '100kb' }));
   app.enableShutdownHooks(); // Allow graceful SIGTERM shutdown in containers.
   app.setGlobalPrefix('api/v1');
   app.use(helmet());

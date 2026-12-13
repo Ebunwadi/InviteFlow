@@ -7,14 +7,13 @@ import { ArrowLeft, Download, RefreshCw } from 'lucide-react';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { RsvpCorrectionForm } from '@/components/rsvp-correction-form';
 import { api } from '@/lib/api';
+import { displayDate } from '@/lib/date-format';
 import type { EventDetail } from '@/lib/events';
 import type { CorrectionDetail, CorrectRsvpWrite, RsvpAnalytics } from '@/lib/guests';
 
 /** The API buckets RSVP actions by UTC day; format them consistently in the UI. */
 function formatActivityDate(date: string) {
-  return new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-  }).format(new Date(date + 'T12:00:00Z'));
+  return displayDate(date + 'T12:00:00Z', 'UTC');
 }
 
 function AnalyticsWorkspace({ eventId }: { eventId: string }) {

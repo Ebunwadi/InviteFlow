@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Printer, ShieldCheck } from 'lucide-react';
 import { OrganiserShell } from '@/components/organiser-shell';
 import { api } from '@/lib/api';
+import { displayDateTime } from '@/lib/date-format';
 
 type Session = {
   id: string;
@@ -43,6 +44,8 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  // In-memory only; paper ticks do NOT create a server check-in.
+  const [marked, setMarked] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let active = true;
@@ -67,6 +70,7 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
         '/events/' + eventId + '/check-in/roll-call/' + sessionId,
       );
       setSheet(roster);
+      setMarked({});
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : 'Unable to load emergency sheet');
     } finally { setBusy(false); }
@@ -85,14 +89,14 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
       <h1 className="font-serif text-4xl mt-2">Emergency paper roll call</h1>
       <p className="text-sm text-[#718276] mt-3 print:hidden">
         Prepare and print a contact-free list while you have internet.
-        Paper ticks can be used during an outage, but they do not register
-        digital check-ins or override live entry checks.
+        Tick names on screen before printing, or tick the printed boxes by hand.
+        These marks are temporary and do not update digital check-ins.
       </p>
     </header>
     <section className="panel p-5 space-y-3 print:hidden">
       <label className="label block">Choose an event session
         <select className="input mt-2" value={sessionId}
-          onChange={e => { setSessionId(e.target.value); setSheet(null); }}>
+          onChange={e => { setSessionId(e.target.value); setSheet(null); setMarked({}); }}>
           {sessions.map(s => <option value={s.id} key={s.id}>{s.title}</option>)}
         </select>
       </label>
@@ -117,10 +121,10 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
         <div>
           <h2 className="font-serif text-2xl">{sheet.eventName} · {sheet.sessionTitle}</h2>
           <p className="text-sm text-[#708176] mt-1">
-            Session: {new Date(sheet.sessionStartsAt).toLocaleString('en-GB')}
+            Session: {displayDateTime(sheet.sessionStartsAt)}
           </p>
           <p className="text-xs text-[#708176]">
-            Generated {new Date(sheet.generatedAt).toLocaleString('en-GB')}
+            Generated {displayDateTime(sheet.generatedAt)}
           </p>
         </div>
         <p className="text-sm font-semibold">{sheet.guests.length} confirmed attendees</p>
@@ -131,6 +135,10 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
         tick as evidence of a valid QR pass, and do not mark a guest digitally
         present until the normal secure pass verification succeeds online.
       </div>
+      <p className="text-sm text-[#718276] print:hidden">
+        {Object.values(marked).filter(Boolean).length} provisional paper marks on this sheet.
+        Marks reset if you reload or refresh the roster.
+      </p>
       <table className="w-full border-collapse text-sm text-left">
         <thead><tr className="border-b-2">
           <th className="p-2 w-12">Tick</th>
@@ -139,12 +147,17 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
           <th className="p-2">Checked in when printed</th>
         </tr></thead>
         <tbody>{sheet.guests.map(guest => <tr key={guest.attendeeId} className="border-b">
-          <td className="p-2"><span className="inline-block border h-5 w-5"
-            aria-label={'Paper check for ' + guest.name}/></td>
+          <td className="p-2"><input type="checkbox"
+            className="h-5 w-5 accent-[#315c4a]"
+            aria-label={'Provisional roll call mark for ' + guest.name}
+            checked={!!marked[guest.attendeeId]}
+            onChange={e => setMarked(current => ({
+              ...current, [guest.attendeeId]: e.target.checked,
+            }))}/></td>
           <td className="p-2">{guest.name}{guest.plusOne ? ' (plus-one)' : ''}</td>
           <td className="p-2">{guest.party}</td>
           <td className="p-2">{guest.alreadyCheckedAt ?
-            new Date(guest.alreadyCheckedAt).toLocaleString('en-GB') : '—'}</td>
+            displayDateTime(guest.alreadyCheckedAt) : '—'}</td>
         </tr>)}</tbody>
       </table>
       {sheet.guests.length === 0 && <p className="text-sm">

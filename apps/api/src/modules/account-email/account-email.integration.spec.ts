@@ -106,7 +106,7 @@ describe('Account recovery and verification (PostgreSQL)', () => {
       .rejects.toThrow(BadRequestException);
   });
 
-  it('uses account-owned editable recovery emails and a frozen queued version', async () => {
+  it('uses platform-owned recovery emails even when legacy organiser templates exist', async () => {
     const email = 'custom-recovery-' + randomUUID() + '@example.test';
     const owner = await auth.register({
       email, displayName: '<Account Owner>', password: 'before-password-123',
@@ -139,7 +139,8 @@ describe('Account recovery and verification (PostgreSQL)', () => {
     const job = await db.accountEmailJob.findUniqueOrThrow({
       where: { tokenId: token.id },
     });
-    expect(JSON.stringify(job.templateSnapshot)).toContain('Custom recovery');
+    expect(JSON.stringify(job.templateSnapshot)).toContain('Reset your InviteFlow password');
+    expect(JSON.stringify(job.templateSnapshot)).not.toContain('Custom recovery');
     expect(JSON.stringify(job.templateSnapshot)).not.toContain('token=');
     const v2 = await templates.save(owner.user.id, 'RESET_PASSWORD', {
       ...defaultAccountTemplate('RESET_PASSWORD'), expectedVersion: 1,
@@ -150,8 +151,8 @@ describe('Account recovery and verification (PostgreSQL)', () => {
     const spy = jest.spyOn(provider, 'send');
     expect(await worker.processNext()).toBe(true);
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0][0].subject).toBe('Custom recovery for <Account Owner>');
-    expect(spy.mock.calls[0][0].text).toContain('Custom organiser footer.');
+    expect(spy.mock.calls[0][0].subject).toBe('Reset your InviteFlow password');
+    expect(spy.mock.calls[0][0].text).not.toContain('Custom organiser footer.');
     expect(spy.mock.calls[0][0].text).toContain('Security notice:');
     expect(spy.mock.calls[0][0].html).toContain('/reset-password#token=');
     expect(spy.mock.calls[0][0].subject).not.toContain('Changed later');

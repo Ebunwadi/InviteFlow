@@ -43,6 +43,14 @@ function GuestNotifications({ eventId }: { eventId: string }) {
     ]).then(([nextEvent, rows]) => {
       if (!active) return;
       setEvent(nextEvent); setCampaigns(rows);
+      // Email centre can direct organisers to the relevant campaign type.
+      // No email is sent until this form is explicitly submitted.
+      const requestedKind = new URLSearchParams(window.location.search).get('kind');
+      if (requestedKind === 'REMINDER' || requestedKind === 'EVENT_UPDATE') {
+        setKind(requestedKind);
+        setTitle(requestedKind === 'REMINDER'
+          ? 'Friendly reminder' : 'Important event update');
+      }
       const first = nextEvent.sessions[0];
       if (first) {
         setSessionId(first.id);

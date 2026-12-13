@@ -14,6 +14,7 @@ type Gesture = {
   initialX: number; initialY: number;
   original: FreeformBlock;
   width: number; height: number;
+  recorded: boolean;
 };
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -21,6 +22,7 @@ const quantize = (value: number) => Math.round(value * 10) / 10;
 
 export function FreeformCanvas({
   event, sessions, design, editable = false, selectedId, onSelect, onChange,
+  onGestureStart, onDelete,
 }: {
   event: PreviewEvent;
   sessions: PreviewSession[];
@@ -29,6 +31,8 @@ export function FreeformCanvas({
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   onChange?: (blocks: FreeformBlock[]) => void;
+  onGestureStart?: () => void;
+  onDelete?: (id: string) => void;
 }) {
   const canvas = useRef<HTMLDivElement | null>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -64,11 +68,12 @@ export function FreeformCanvas({
     e.preventDefault();
     e.stopPropagation();
     onSelect?.(block.id);
+    e.currentTarget.focus(); // Delete and Undo shortcuts work after selecting a block.
     gesture.current = {
       id: block.id, operation,
       initialX: e.clientX, initialY: e.clientY,
       original: { ...block },
-      width: rect.width, height: rect.height,
+      width: rect.width, height: rect.height, recorded: false,
     };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -78,6 +83,11 @@ export function FreeformCanvas({
     if (!g || !editable) return;
     const dx = (e.clientX - g.initialX) / g.width * 100;
     const dy = (e.clientY - g.initialY) / g.height * 100;
+    if (Math.abs(dx) + Math.abs(dy) < 0.01) return;
+    if (!g.recorded) {
+      onGestureStart?.(); // One undo step for the whole pointer gesture.
+      g.recorded = true;
+    }
     if (g.operation === 'move') {
       update(g.id, {
         x: quantize(clamp(g.original.x + dx, 0, 100 - g.original.w)),
@@ -92,12 +102,17 @@ export function FreeformCanvas({
   }
 
   function keyboard(e: KeyboardEvent<HTMLElement>, b: FreeformBlock) {
-    if (!editable || !onChange || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    if (!editable || !onChange) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault(); e.stopPropagation(); onDelete?.(b.id); return;
+    }
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     e.preventDefault();
     const step = e.shiftKey ? 2 : 0.5;
     const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
     const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
     onSelect?.(b.id);
+    onGestureStart?.(); // Keyboard nudges are individually undoable.
     update(b.id, {
       x: quantize(clamp(b.x + dx, 0, 100 - b.w)),
       y: quantize(clamp(b.y + dy, 0, 100 - b.h)),

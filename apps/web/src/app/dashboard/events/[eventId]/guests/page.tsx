@@ -11,6 +11,8 @@ import type { EventDetail } from '@/lib/events';
 import type { GuestParty, GuestPartyWrite, InvitationIssueResult, RsvpSummary } from '@/lib/guests';
 import { whatsappShareUrl } from '@/lib/guests';
 
+const GUESTS_PER_PAGE = 25;
+
 function GuestWorkspace({ eventId }: { eventId: string }) {
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [parties, setParties] = useState<GuestParty[]>([]);
@@ -27,6 +29,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [rsvpFilter, setRsvpFilter] = useState('ALL');
   const [duplicateOnly, setDuplicateOnly] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -155,7 +158,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
           `/events/${eventId}/guest-parties/${party.id}/issue`, { method: 'POST' },
         );
         setLinkTokens(old => ({ ...old, [party.id]: result.token }));
-      }, 'Personal link is ready. Copy or open WhatsApp to share it.');
+      }, 'Personal link is ready. Copy, email or share it on WhatsApp.');
     } catch { /* The request error is displayed by perform(). */ }
   }
 
@@ -217,6 +220,10 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     return rsvpFilter === 'ALL' || status === rsvpFilter;
   });
   const selected = filtered.filter(p => selectedIds.includes(p.id));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / GUESTS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const visibleParties = filtered.slice((currentPage - 1) * GUESTS_PER_PAGE,
+    currentPage * GUESTS_PER_PAGE);
 
   async function bulkLinks() {
     if (!selected.length || selected.length > 25 || !event ||
@@ -325,7 +332,7 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
         <strong>Could not load RSVP overview.</strong>
         <p className="mt-2">{summaryError}</p>
         <p className="mt-2">The guest list is still available. Check the API server logs, make sure the
-          Sprint 5 database migration has run, then select Refresh responses.</p>
+          database is available, then select Refresh responses.</p>
       </div>}
       {summary && <div className="space-y-5">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
@@ -348,18 +355,19 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
     </section>
     <section className="mt-10">
       <h2 className="font-serif text-2xl">Guest parties ({filtered.length} of {parties.length})</h2>
+      <p className="text-sm text-[#708176] mt-2">Showing {filtered.length ? (currentPage - 1) * GUESTS_PER_PAGE + 1 : 0}–{Math.min(currentPage * GUESTS_PER_PAGE, filtered.length)} of {filtered.length} matching parties, 25 per page.</p>
       <p className="text-sm text-[#728274] mt-2">
         Search guests, check RSVP responses and review possible duplicates before sending.
       </p>
       <div className="panel p-4 mt-5 space-y-3 print:hidden">
         <div className="grid md:grid-cols-[1fr_180px_auto] gap-3 items-end">
           <label className="label">Search guest, party or contact
-            <input className="input mt-2" value={search} onChange={e => setSearch(e.target.value)}
+            <input className="input mt-2" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
               placeholder="Name, email or number"/>
           </label>
           <label className="label">RSVP status
             <select className="input mt-2" value={rsvpFilter}
-              onChange={e => setRsvpFilter(e.target.value)}>
+              onChange={e => { setRsvpFilter(e.target.value); setPage(1); }}>
               <option value="ALL">All responses</option>
               <option value="ATTENDING">Attending</option>
               <option value="DECLINED">Declined</option>
@@ -368,18 +376,18 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
           </label>
           <label className="flex gap-2 items-center text-sm pb-3">
             <input type="checkbox" checked={duplicateOnly}
-              onChange={e => setDuplicateOnly(e.target.checked)}/>
+              onChange={e => { setDuplicateOnly(e.target.checked); setPage(1); }}/>
             Possible duplicates ({duplicated.size})
           </label>
         </div>
         <div className="flex flex-wrap gap-3 items-center">
           <label className="flex gap-2 items-center text-sm">
-            <input type="checkbox" checked={filtered.length > 0 &&
-              filtered.every(p => selectedIds.includes(p.id))}
+            <input type="checkbox" checked={visibleParties.length > 0 &&
+              visibleParties.every(p => selectedIds.includes(p.id))}
               onChange={e => setSelectedIds(old => e.target.checked
-                ? [...new Set([...old, ...filtered.map(p => p.id)])]
-                : old.filter(id => !filtered.some(p => p.id === id)))}/>
-            Select all shown
+                ? [...new Set([...old, ...visibleParties.map(p => p.id)])]
+                : old.filter(id => !visibleParties.some(p => p.id === id)))}/>
+            Select all on this page
           </label>
           <span className="text-xs text-[#718276]">{selected.length} selected in this view</span>
           {event.status === 'PUBLISHED' && <button className="btn-secondary" type="button"
@@ -393,9 +401,19 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
           Verify before removing anything. Selected links remain private on this screen.
         </p>
       </div>
+      {pageCount > 1 && <nav className="flex flex-wrap items-center gap-3 my-5"
+        aria-label="Guest list pagination">
+        <button type="button" className="btn-secondary"
+          disabled={currentPage <= 1}
+          onClick={() => setPage(currentPage - 1)}>Previous</button>
+        <span className="text-sm text-[#718276]">Page {currentPage} of {pageCount}</span>
+        <button type="button" className="btn-secondary"
+          disabled={currentPage >= pageCount}
+          onClick={() => setPage(currentPage + 1)}>Next</button>
+      </nav>}
       {parties.length === 0 && <div className="panel p-8 mt-5 text-[#718276]">No guests yet. Add your first family or individual above.</div>}
       <div className="grid gap-5 mt-5">
-        {filtered.map(party => {
+        {visibleParties.map(party => {
           const token = linkTokens[party.id];
           const active = !!party.invitation && !party.invitation.revokedAt;
           const rsvp = summary?.parties.find(item => item.id === party.id);
@@ -456,6 +474,14 @@ function GuestWorkspace({ eventId }: { eventId: string }) {
                 {token && <button className="btn-secondary" type="button" onClick={() => void copy(party.id)}>
                   <ClipboardCopy size={15}/> Copy link
                 </button>}
+                {token && party.contactEmail && <a className="btn-secondary"
+                  href={'mailto:' + party.contactEmail + '?subject=' +
+                    encodeURIComponent('Your invitation: ' + event.title) + '&body=' +
+                    encodeURIComponent('Hello ' + party.label + ',\n\nYou are invited to ' +
+                      event.title + '.\n\nOpen your private invitation here:\n' + link +
+                      '\n\nPlease keep this link private.')}>
+                  <Mail size={15}/> Email link
+                </a>}
                 {token && <a className="btn-secondary" rel="noopener noreferrer" target="_blank"
                   href={whatsappShareUrl(party.contactPhone,
                     `Hello ${party.label}! You're invited to ${event.title}. Open your private invitation: ${link}`)}>

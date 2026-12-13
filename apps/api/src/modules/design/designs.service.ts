@@ -64,9 +64,9 @@ export class DesignsService {
       throw new BadRequestException('Each design block needs a unique ID');
     }
     // Prevent unbounded binary blobs or executable content in published pages.
-    if (JSON.stringify(layout).length > 850_000 ||
+    if (Buffer.byteLength(JSON.stringify(layout), 'utf8') > 3_000_000 ||
         layout.filter(b => b.type === 'IMAGE').length > 6) {
-      throw new BadRequestException('Maximum six small images and 850 KB per design');
+      throw new BadRequestException('Maximum six images and 3 MB of saved layout data');
     }
     for (const block of layout) {
       if (block.x + block.w > 100 || block.y + block.h > 100) {
@@ -90,12 +90,12 @@ export class DesignsService {
 
   private assertSafeImage(block: FreeformBlockDto) {
     const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(block.content);
-    if (!match || block.content.length > 160_000) {
-      throw new BadRequestException('Images must be small PNG, JPEG or WebP files');
+    if (!match || block.content.length > 500_000) {
+      throw new BadRequestException('Images must be compressed PNG, JPEG or WebP files');
     }
     const bytes = Buffer.from(match[2], 'base64');
-    if (!bytes.length || bytes.length > 110_000) {
-      throw new BadRequestException('Maximum 110 KB per design image');
+    if (!bytes.length || bytes.length > 350_000) {
+      throw new BadRequestException('Maximum 350 KB per saved design image');
     }
     const mime = match[1];
     const valid = mime === 'png'

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { api } from '@/lib/api';
 
 /**
@@ -96,7 +95,6 @@ export function GuestNotificationAction({ purpose }: {
       <p className="mt-8 text-sm text-[#718176]">
         To change your RSVP, use the private invitation link from your email.
       </p>
-      <Link href="/" className="btn-secondary mt-6 inline-flex">InviteFlow home</Link>
     </section>
   </main>;
 }

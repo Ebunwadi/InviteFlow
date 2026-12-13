@@ -36,6 +36,82 @@ export class EmailDeliveryService {
     });
   }
 
+  /**
+   * Event-wide delivery journal. Earlier "Email Delivery" only showed manual
+   * invitations, hiding worker-generated QR passes and campaign messages.
+   * Every query is scoped by event ownership; contacts are visible to event
+   * managers only. Never expose token hashes, credential URLs or message bodies.
+   */
+  async history(ownerId: string, eventId: string) {
+    await this.events.one(ownerId, eventId);
+    const select = {
+      id: true, recipient: true, status: true, attempts: true,
+      createdAt: true, providerId: true, errorCode: true,
+    } as const;
+    const [invitations, passes, campaigns, notifications, teamInvites] =
+      await Promise.all([
+        this.db.emailDelivery.findMany({
+          where: { party: { eventId } }, select,
+          orderBy: { createdAt: 'desc' }, take: 200,
+        }),
+        this.db.checkInDeliveryJob.findMany({
+          where: { party: { eventId } }, select,
+          orderBy: { createdAt: 'desc' }, take: 200,
+        }),
+        this.db.guestCampaignJob.findMany({
+          where: { party: { eventId } },
+          select: {
+            ...select, campaign: { select: { kind: true } },
+          },
+          orderBy: { createdAt: 'desc' }, take: 200,
+        }),
+        this.db.guestNotificationEmailJob.findMany({
+          where: { preference: { party: { eventId } } },
+          select: { ...select, kind: true },
+          orderBy: { createdAt: 'desc' }, take: 200,
+        }),
+        this.db.teamInvitationEmailJob.findMany({
+          where: { member: { eventId } }, select,
+          orderBy: { createdAt: 'desc' }, take: 200,
+        }),
+      ]);
+    const rows = [
+      ...invitations.map(item => ({ ...item, category: 'INVITATION' })),
+      ...passes.map(item => ({ ...item, category: 'QR_PASS' })),
+      ...campaigns.map(item => ({
+        ...item, category: item.campaign.kind, campaign: undefined,
+      })),
+      ...notifications.map(item => ({
+        ...item, category: item.kind === 'CONFIRM' ? 'SUBSCRIPTION_CONFIRMATION'
+          : 'SUBSCRIPTION_WELCOME', kind: undefined,
+      })),
+      ...teamInvites.map(item => ({ ...item, category: 'TEAM_INVITATION' })),
+    ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 200);
+
+    const providerIds = [...new Set(rows.map(row => row.providerId)
+      .filter((id): id is string => !!id))];
+    const receipts = providerIds.length
+      ? await this.db.emailProviderReceipt.findMany({
+        where: { providerId: { in: providerIds } },
+        select: { providerId: true, state: true, reportedAt: true },
+      })
+      : [];
+    const byProvider = new Map(receipts.map(receipt => [
+      receipt.providerId, receipt,
+    ]));
+    return rows.map(row => ({
+      id: row.id, category: row.category,
+      recipient: row.recipient, status: row.status,
+      attempts: row.attempts, createdAt: row.createdAt,
+      errorCode: row.errorCode,
+      // Provider acceptance is not recipient-server delivery.
+      deliveryState: row.providerId
+        ? byProvider.get(row.providerId)?.state ?? null : null,
+      deliveryUpdatedAt: row.providerId
+        ? byProvider.get(row.providerId)?.reportedAt ?? null : null,
+    }));
+  }
+
   async queue(ownerId: string, eventId: string, partyId: string, dto: QueueEmailDto) {
     const event = await this.events.one(ownerId, eventId);
     if (event.status !== 'PUBLISHED') {

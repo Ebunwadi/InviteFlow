@@ -92,6 +92,30 @@ describe('Invitation email delivery (PostgreSQL)', () => {
     const history = await service.list(owner.id, event.id);
     expect(history[0].status).toBe('PREVIEWED');
     expect(history[0].providerId).toBeNull();
+    const eventHistory = await service.history(owner.id, event.id);
+    expect(eventHistory.some(item => item.id === queued.id &&
+      item.category === 'INVITATION' && item.status === 'PREVIEWED')).toBe(true);
+    await expect(service.history(outsider.id, event.id))
+      .rejects.toThrow(NotFoundException);
+    // Signed provider receipts are joined by provider ID, never inferred
+    // merely from an accepted send response.
+    const mockProviderId = randomUUID();
+    await db.emailDelivery.update({
+      where: { id: queued.id },
+      data: { status: 'ACCEPTED', providerId: mockProviderId },
+    });
+    await db.emailProviderReceipt.create({
+      data: {
+        providerId: mockProviderId, state: 'DELIVERED', priority: 2,
+        reportedAt: new Date(),
+      },
+    });
+    const verified = await service.history(owner.id, event.id);
+    expect(verified.find(item => item.id === queued.id)?.deliveryState)
+      .toBe('DELIVERED');
+    await db.emailProviderReceipt.delete({
+      where: { providerId: mockProviderId },
+    });
     expect(JSON.stringify(history)).not.toContain(invite.token);
     expect(history[0].recipient).toBe('ada@example.test');
 

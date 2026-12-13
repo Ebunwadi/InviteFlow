@@ -1,5 +1,8 @@
 'use client';
 
+import { displayDate } from '@/lib/date-format';
+
+
 import { useCallback, useEffect, useState, type SubmitEventHandler } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -76,12 +79,12 @@ function TeamManagement({ eventId }: { eventId: string }) {
   return <main className="shell py-10 pb-24">
     <Link className="inline-flex gap-2 items-center text-sm text-[#637a6b]"
       href={'/dashboard/events/' + eventId}><ArrowLeft size={16}/> Back to event</Link>
-    <p className="eyebrow mt-10">Sprint 12 · Role-based access</p>
+    <p className="eyebrow mt-10">Your event team</p>
     <h1 className="font-serif text-4xl mt-3">Event team</h1>
     <p className="mt-4 max-w-2xl text-[#728276]">
       Co-organisers can manage all event features except inviting co-organisers.
       Supervisors may only view the guest list and who has accepted; check-in
-      tools arrive in Sprint 13. Access is granted only after a signed-in
+      tools are available to authorised staff. Access is granted only after a signed-in
       recipient accepts their private invitation.
     </p>
     {error && <p className="mt-5 text-red-700" role="alert">{error}</p>}
@@ -159,7 +162,7 @@ function TeamManagement({ eventId }: { eventId: string }) {
                 {member.needsSetup && ' · awaiting account setup'}
               </span>
               {member.status === 'PENDING' && <span className="block text-xs text-[#718276] mt-1">
-                Expires {new Date(member.expiresAt).toLocaleDateString('en-GB')}
+                Expires {displayDate(member.expiresAt)}
                 {member.emailStatus && ' · Email: ' + member.emailStatus.toLowerCase()}
               </span>}
             </div>

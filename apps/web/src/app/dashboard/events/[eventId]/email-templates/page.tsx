@@ -271,7 +271,7 @@ function TemplateWorkspace({ eventId }: { eventId: string }) {
     </Link>
     <header className="flex justify-between gap-4 flex-wrap mt-8">
       <div>
-        <p className="eyebrow">Email communications · Sprint 10</p>
+        <p className="eyebrow">Email communications</p>
         <h1 className="font-serif text-4xl sm:text-5xl mt-3">Email Template Studio</h1>
         <p className="text-[#718276] mt-3">
           Personalise your message, choose colours and preview what your guests will receive.

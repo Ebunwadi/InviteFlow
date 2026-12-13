@@ -22,7 +22,6 @@ export default function Home() {
               <Link href="/register" className="btn-primary">Create your account <ArrowRight size={18}/></Link>
               <Link href="/login" className="btn-secondary">I already have an account</Link>
             </div>
-            <p className="mt-6 text-sm text-[#87948a]">The first chapter of InviteFlow is here. Invitation creation arrives in Sprint 2–3.</p>
           </div>
           <div className="relative flex min-h-[470px] items-center justify-center gradient-halo">
             <div className="absolute left-[12%] top-[15%] h-24 w-24 rounded-full border border-[#9ba993]/40" aria-hidden="true" />

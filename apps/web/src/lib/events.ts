@@ -1,3 +1,4 @@
+import { displayDateTime } from './date-format';
 /** API-facing event types; the backend remains authoritative for validation. */
 export type EventKind = 'WEDDING' | 'BIRTHDAY' | 'GRADUATION' | 'CORPORATE' | 'OTHER';
 export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
@@ -138,7 +139,5 @@ export function zonedInputToIso(value: string, timeZone: string): string {
 }
 
 export function eventDate(value: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone,
-  }).format(new Date(value));
+  return displayDateTime(value, timeZone);
 }
