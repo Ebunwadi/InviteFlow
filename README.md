@@ -231,7 +231,7 @@ Before using InviteFlow for a real event:
 
 ## Additional documentation
 
-- [Free Render testing setup](docs/RENDER-DEPLOYMENT.md)
+- [Render Free full-integration staging guide](docs/RENDER-DEPLOYMENT.md)
 - [Architecture and production runtime decision](docs/ADR-008-production-runtime-and-deployment.md)
 - [Authentication and session design](docs/ADR-001-sessions.md)
 - [Event lifecycle](docs/ADR-002-event-lifecycle.md)

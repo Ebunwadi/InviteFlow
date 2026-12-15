@@ -1,4 +1,6 @@
-# Zero-cost TEST ONLY. Render Free tiers sleep on idle and are not production safe.
+# Zero-cost Render HOSTING for production-like integration testing ONLY.
+# This setup sends REAL email and SMS when configured. Resend/Twilio may charge.
+# Render Free tiers sleep on idle and are not production safe.
 # The Render Free PostgreSQL instance expires 30 days after creation with no backups.
 # Both services must be PUBLIC web services: free services cannot receive
 # incoming private-network requests. The Next.js rewrite talks to the API's
@@ -48,16 +50,38 @@ services:
         value: "7"
       - key: SESSION_MAX_DAYS
         value: "30"
+      # Real provider traffic is intentionally enabled in STAGING. The
+      # credentials below are entered privately at the FIRST Blueprint approval.
+      # The app refuses to start if Resend or Twilio configuration is missing.
       - key: EMAIL_DELIVERY_MODE
-        value: preview
+        value: resend
       - key: EMAIL_WORKER_ENABLED
-        value: "false"
+        value: "true"
+      # Only enable this later during the controlled Resend idempotency test.
       - key: EMAIL_SAFE_RETRY_ENABLED
         value: "false"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_WEBHOOK_SECRET
+        sync: false
       - key: PHONE_MESSAGING_MODE
-        value: disabled
+        value: twilio
       - key: PHONE_WORKER_ENABLED
-        value: "false"
+        value: "true"
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_VERIFY_SERVICE_SID
+        sync: false
+      - key: TWILIO_SMS_FROM
+        sync: false
+      # For approved business-initiated WhatsApp passes, add these manually
+      # to the API environment after an approved sender/template exists:
+      # TWILIO_WHATSAPP_FROM, TWILIO_WHATSAPP_PASS_CONTENT_SID
+      # Twilio trial/WhatsApp Sandbox has separate limitations.
 
   - type: web
     name: inviteflow-web-ebunwadi

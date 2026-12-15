@@ -1,86 +1,181 @@
-# InviteFlow — Free Render testing deployment
+# InviteFlow — production-like integration testing on Render Free
 
-This Blueprint is for **temporary functional testing only**. It does not
-deploy InviteFlow automatically and must not be used for a live event,
-critical guest check-in, or scheduled email delivery.
+This is a **full-featured staging environment**, not a simulated or cut-down
+InviteFlow. It runs the normal production build (`NODE_ENV=production`),
+real Resend and Twilio integrations, signed provider webhooks, database-backed
+email/SMS queues, and the same RSVP and gate-check-in code as production.
 
-## Free architecture
+**Hosting costs:** Render's three resources in this Blueprint use Free plans.
+Resend/Twilio usage and any required provider phone numbers or verification
+services are billed or trial-limited separately. Review those providers' terms
+and costs before sending. **Do not use real guest records** for testing.
 
-- `inviteflow-web-ebunwadi` — public, free Next.js web service
-- `inviteflow-api-ebunwadi` — public, free NestJS web service
-- `inviteflow-db-ebunwadi` — free PostgreSQL 16, 1 GB fixed storage
+## Architecture and limitations
 
-All resources are in the Frankfurt region. **Free web services cannot
-receive private-network traffic**, so the API is a second public web
-service. The Next.js server proxies `/api/v1/*` to the API's external
-HTTPS address. The browser still uses the frontend's own domain for
-login, invitations, and guest check-in.
+- `inviteflow-web-ebunwadi`: public free Next.js service.
+- `inviteflow-api-ebunwadi`: public free NestJS service.
+- `inviteflow-db-ebunwadi`: free Render PostgreSQL 16 (1 GB, expires at day 30).
+- All in Frankfurt, with the database using private networking.
+- The two free web services **cannot accept private-network traffic**;
+  Next.js rewrites `/api/v1/*` to the API's public HTTPS address. The
+  browser continues to use the same web origin for sessions and requests.
+- The API's runtime and one-shot startup migration receive a private
+  `DATABASE_URL` with `sslmode=require` from the existing wrapper.
+- The web and API origins are linked through Render Blueprint
+  `fromService.envVarKey: RENDER_EXTERNAL_URL`. Check them after provisioning.
 
-The Blueprint uses Render's `fromService.envVarKey:
-RENDER_EXTERNAL_URL` to resolve the frontend and API origins without
-guessing their generated `onrender.com` subdomains. The API rejects
-unsafe requests whose Origin is not the frontend's expected origin.
+**These are real production differences:**
 
-## Testing restrictions you must know
+1. Free web services spin down after 15 minutes without inbound traffic.
+   The first web request and/or API request can take around a minute each
+   to wake them.
+2. All scheduled workers run in the API process. When it sleeps, scheduled
+   reminder campaigns and 48-hour QR emails/SMS **cannot fire on time**.
+   Queued work might resume when the API wakes, but this is not a timing
+   guarantee. For functional testing, wake the API and keep it active while
+   exercising the real scheduling workflow; do not treat that as proof of
+   production scheduling reliability.
+3. The free Postgres database expires after 30 days, with a limited
+   recovery grace period, and **no automatic backups**. Export any test
+   data you want to preserve before expiry.
+4. The free workspace shares 750 running-instance hours across all free
+   web services, including unrelated existing projects.
+5. Free services restrict outbound SMTP ports 25, 465 and 587. We use
+   **Resend's HTTPS API**, not Gmail SMTP, so this does not block our
+   email-provider integration.
+6. Free web services may restart and have an ephemeral filesystem. Real
+   event-day QR admission and dependable production email schedules still
+   require always-on hosting and a backed-up database.
 
-- After **15 minutes idle**, each free web service sleeps. A cold
-  request can take roughly a minute to wake a service. Two sleeping
-  services may make initial API requests especially slow.
-- Free web services share **750 instance-hours per month across the
-  workspace**, including other projects you already run. Exhausting
-  the workspace allowance suspends free services for the month.
-- Free PostgreSQL has a strict **30-day lifetime** and **1 GB size**.
-  It has **no backups**. After expiry, only upgrading it during the
-  14-day grace period can recover the data; after that it is deleted.
-- A free web instance has an **ephemeral filesystem**, so files written
-  during runtime cannot be treated as durable storage.
-- Free instances cannot run one-off jobs or pre-deploy commands.
-  The API therefore runs **`prisma migrate deploy` on startup**, before
-  `npm run start`, using the TLS wrapper.
-- Email workers and SMS/WhatsApp are **disabled** in this test stack.
-  While the API sleeps, timers and scheduled tasks do not run. Do not
-  use free hosting for 48-hour guest-pass notifications or a real gate.
-- Render's free service build minutes and outbound bandwidth have
-  separate workspace usage limits. Use test accounts and test data,
-  not real guest information.
+## Required provider configuration *before the first deployment*
 
-## How to test the free Blueprint
+The Blueprint sets `EMAIL_DELIVERY_MODE=resend`,
+`EMAIL_WORKER_ENABLED=true`, `PHONE_MESSAGING_MODE=twilio`, and
+`PHONE_WORKER_ENABLED=true`. These are not previews. For safety the API
+**will refuse to start** if required credentials are missing. Do not disable
+startup validation or insert fake provider values to make a deploy succeed.
 
-1. Review `render.yaml` on the deployment branch.
-2. In Render, make sure GitHub deployment credentials have access to
-   the private `Ebunwadi/InviteFlow` repository.
-3. After merging a green PR, open the Render Blueprint and choose
-   **Plan**. Check that *all three plans say `free`*.
-4. Explicitly approve the reviewed, free plan to create the resources.
-   Committing or planning never provisions them.
-5. The NestJS API may start after database migration. Render links
-   both services to the public web and API URLs automatically.
-6. Open the frontend's HTTPS address and check:
-   `/api/v1/health/live` and `/api/v1/health/ready` through the
-   **web** address. The API has a separate public URL on this tier.
-7. Test registration/login, event creation, visual invitation design,
-   private guest RSVP, roles, draft publishing and check-in.
-8. Before testing an API workflow, access the backend's public
-   health endpoint directly if it has slept. API cold starts can take
-   longer than the frontend's own first request.
-9. Capture failures without sharing secrets, invitation tokens,
-   contact details, or real guest data.
+Register provider accounts and configure:
 
-The app uses Render-generated independent signing secrets and the
-private database URL. `scripts/with-render-db-tls.mjs` adds
-`sslmode=require` before Prisma migrations and runtime.
+| API env key | Where to obtain it |
+| --- | --- |
+| `RESEND_API_KEY` | Resend API key with sending rights |
+| `EMAIL_FROM` | Verified sender/domain, for example `InviteFlow <test@your-verified-domain.example>` |
+| `RESEND_WEBHOOK_SECRET` | Signing secret from the Resend endpoint configuration |
+| `TWILIO_ACCOUNT_SID` | Twilio Account Console SID, starts with `AC` |
+| `TWILIO_AUTH_TOKEN` | Twilio account authentication token |
+| `TWILIO_VERIFY_SERVICE_SID` | Twilio Verify service SID, starts with `VA` |
+| `TWILIO_SMS_FROM` | SMS-capable Twilio sender authorised for your test country/recipient |
 
-## Going from free testing to a real launch
+The above keys use `sync: false` in `render.yaml` so Render requests them
+privately on **initial Blueprint approval**. Enter them in the **Render
+Dashboard**, not GitHub, the README, screenshots or chat. `sync: false`
+is only applied during *initial* creation; later edits belong on the API
+service's Environment page.
 
-Use an always-on web/API deployment and a database with backups and a
-restore procedure. Move the API behind Render's private network as a
-paid private service, update the frontend to use the private host,
-and run migration and provider tests.
+Render generates two independent account/invitation signing secrets.
+Do not rotate them casually; doing so invalidates existing test tokens.
 
-Do not upgrade the testing plan blindly without checking service-type
-restrictions: a service's type can be difficult or impossible to change
-in place. Create replacement resources if necessary.
+### Enable WhatsApp business-initiated pass messages
 
-Before accepting real events, finish:
-`docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md` and
-`docs/RELEASE-ACCEPTANCE-CHECKLIST.md`.
+The API also supports real WhatsApp delivery, but this requires:
+
+- `TWILIO_WHATSAPP_FROM`: the approved sender phone in E.164 format.
+- `TWILIO_WHATSAPP_PASS_CONTENT_SID`: the approved `HX...` template
+  whose variables are (1) event, (2) session, (3) backup code,
+  (4) invitation URL.
+
+Add both in the **API Environment page** after Twilio approves the
+business-initiated template/sender. Do not put credentials in the repo.
+A Twilio trial or WhatsApp Sandbox may not support the same template/
+sender workflow, so sandbox success is not equivalent to a real business
+sender approval. Our current code intentionally refuses arbitrary
+organiser-supplied WhatsApp templates.
+
+## Configure provider callbacks
+
+Resend: register this signed endpoint for delivery/bounce/failure events:
+
+```text
+https://<YOUR_FRONTEND_HOST>/api/v1/webhooks/resend
+```
+
+Twilio outbound message status callbacks are attached automatically by
+the application. Configure the SMS sender or Messaging Service inbound
+webhook for STOP/START processing:
+
+```text
+https://<YOUR_FRONTEND_HOST>/api/v1/webhooks/twilio/inbound
+```
+
+Both use HTTPS. Verify signatures using the real provider-generated
+callbacks; do not disable the signature checks. The backend must receive
+the correct raw Resend JSON body and Twilio URL-encoded form. Inbound
+webhooks go through Next.js's API rewrite to the public API service.
+
+## Practical full end-to-end test sequence
+
+1. **Sign-up and security emails:** register a disposable organiser
+   using an inbox you own; confirm a real Resend email arrives; verify
+   the email and test expiry/replay and password recovery.
+2. **Invitations:** create and publish a test event and a family party,
+   send the live invitation email, open it in another browser and RSVP.
+   Inspect provider ACCEPTED versus signed DELIVERED/bounce events.
+3. **Consent and campaigns:** use a second owned mailbox to opt into
+   updates, verify subscription, receive the welcome email, schedule
+   and receive reminders/updates, and test unsubscribe and cancellation.
+4. **SMS OTP:** with a Twilio-allowed test number, opt in using the
+   guest invitation; receive the real SMS verification code; submit it,
+   then test wrong/expired code, opt-out and retry limits.
+5. **SMS QR pass:** create an accepted attendance session in the next
+   48 hours, keep the API awake, and verify the real SMS including link
+   and fallback code. Inspect signed delivery callbacks and STOP/START
+   suppression. Use only owned/consented numbers.
+6. **WhatsApp:** once an approved sender and Content SID exist, repeat
+   the pass journey, ensuring delivery receipts and opt-out behaviour.
+7. **Gate operations:** test QR/special code scanning, duplicate
+   prevention, supervisor permissions, offline provisional scanning,
+   reconnection and reconciliation from two devices.
+8. **Restart and failure cases:** deliberately wake sleeping web/API
+   services, verify sessions survive, replay test events safely, and
+   confirm the app handles provider 429/timeouts without duplicate
+   sends. Use test-only credentials and disposable data.
+
+The `EMAIL_SAFE_RETRY_ENABLED` flag starts `false` because a
+provider-accepted email may have an ambiguous response. After
+checking real Resend idempotency keys and receipt webhooks, enable it
+temporarily in staging to test the bounded REVIEW recovery path.
+
+## Applying the Blueprint
+
+1. Check the current GitHub PR and Render Blueprint plan.
+2. Ensure the Render plan lists **two Free web services and one Free
+   PostgreSQL database** and that provider secrets are *manual*.
+3. Review the provider's SMS and Verify costs/trial restrictions and set
+   test-recipient restrictions where supported.
+4. Enter required environment values into **Render**, approve the plan,
+   and inspect deployment logs (never share credential values).
+5. Test the public frontend's `/api/v1/health/live` and `health/ready`
+   routes after the API starts.
+6. Continue with the test sequence and record results in
+   `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md`.
+7. Before free PostgreSQL expires, explicitly decide whether to
+   discard the staging data or migrate to a backed-up database.
+
+Review usage and quota alerts frequently. Twilio trial accounts often
+restrict SMS/Verify to verified recipients; upgrade and sender approvals
+may be needed to fully test UK/international traffic and real WhatsApp
+templates.
+
+## Going live later
+
+The code and provider integrations are intended to remain the same.
+Upgrade to **always-on compute** and a backed-up PostgreSQL database,
+move the API behind private networking when appropriate, verify rate
+limits/monitoring, and complete security, privacy, accessibility and
+recovery acceptance. Do not treat sleeping free services as evidence
+of reliable delivery at the actual event.
+
+This PR only changes deployment configuration and documentation.
+It does not create provider accounts, acquire phone numbers, approve
+the Blueprint or deploy services.
