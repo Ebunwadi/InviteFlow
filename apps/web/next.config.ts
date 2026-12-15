@@ -5,8 +5,11 @@ import type { NextConfig } from 'next';
  * this value through NEXT_PUBLIC_* variables or browser code.
  */
 function apiInternalOrigin(): string {
+  // Render injects the API's internal hostname at build time.
+  const renderHost = process.env.RENDER_API_INTERNAL_HOST;
   const raw = process.env.API_INTERNAL_URL ??
-    (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8001');
+    (renderHost ? `http://${renderHost}:8001`
+      : (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8001'));
   let url: URL;
   try { url = new URL(raw); }
   catch { throw new Error('API_INTERNAL_URL must be a valid internal HTTP(S) origin'); }
