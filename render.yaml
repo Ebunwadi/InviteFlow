@@ -32,16 +32,14 @@ services:
         fromDatabase:
           name: inviteflow-db-ebunwadi
           property: connectionString
+      # Bootstrap URLs are intentionally unusable to prevent accidental sends.
+      # API starts before Render creates the web service. Once the frontend
+      # exists, update BOTH settings to the real web HTTPS URL in Render,
+      # redeploy the API and update this Blueprint before later syncs.
       - key: FRONTEND_URL
-        fromService:
-          type: web
-          name: inviteflow-web-ebunwadi
-          envVarKey: RENDER_EXTERNAL_URL
+        value: https://pending-inviteflow-host.invalid
       - key: PUBLIC_WEB_URL
-        fromService:
-          type: web
-          name: inviteflow-web-ebunwadi
-          envVarKey: RENDER_EXTERNAL_URL
+        value: https://pending-inviteflow-host.invalid
       - key: INVITATION_LINK_SECRET
         generateValue: true
       - key: ACCOUNT_ACTION_SECRET

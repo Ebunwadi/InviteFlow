@@ -21,8 +21,16 @@ and costs before sending. **Do not use real guest records** for testing.
   browser continues to use the same web origin for sessions and requests.
 - The API's runtime and one-shot startup migration receive a private
   `DATABASE_URL` with `sslmode=require` from the existing wrapper.
-- The web and API origins are linked through Render Blueprint
-  `fromService.envVarKey: RENDER_EXTERNAL_URL`. Check them after provisioning.
+- The public API URL is linked to the frontend through Render's
+  `fromService.envVarKey: RENDER_EXTERNAL_URL` and used at frontend build time.
+- **First deployment ordering:** the API must become healthy before Render
+  creates the web service. The API's `FRONTEND_URL` and `PUBLIC_WEB_URL`
+  therefore start as deliberately unusable
+  `https://pending-inviteflow-host.invalid` placeholders. Once Render
+  assigns the frontend its actual HTTPS URL, set **both** API environment
+  variables to that exact URL, redeploy the API, and update these values in
+  `render.yaml` before any later Blueprint sync. Do not send test
+  invitation/account/phone links before this correction.
 
 **These are real production differences:**
 
@@ -155,11 +163,15 @@ temporarily in staging to test the bounded REVIEW recovery path.
    test-recipient restrictions where supported.
 4. Enter required environment values into **Render**, approve the plan,
    and inspect deployment logs (never share credential values).
-5. Test the public frontend's `/api/v1/health/live` and `health/ready`
-   routes after the API starts.
-6. Continue with the test sequence and record results in
+5. Once the web service exists, copy its actual HTTPS URL into both
+   `FRONTEND_URL` and `PUBLIC_WEB_URL` on the API Environment page and
+   redeploy the API. Update `render.yaml` to match before the next sync.
+   The bootstrap `.invalid` URL deliberately cannot be used for guests.
+6. Test the public frontend's `/api/v1/health/live` and `health/ready`
+   routes after the API redeploys.
+7. Continue with the test sequence and record results in
    `docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md`.
-7. Before free PostgreSQL expires, explicitly decide whether to
+8. Before free PostgreSQL expires, explicitly decide whether to
    discard the staging data or migrate to a backed-up database.
 
 Review usage and quota alerts frequently. Twilio trial accounts often
