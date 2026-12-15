@@ -1,61 +1,86 @@
-# Deploying InviteFlow on Render
+# InviteFlow — Free Render testing deployment
 
-This is a **reviewable paid infrastructure plan**, not a live deployment.
-The root render.yaml provisions a public Next.js service, a private NestJS
-service, and PostgreSQL 16, all in Frankfurt. It keeps auto-deploys off.
+This Blueprint is for **temporary functional testing only**. It does not
+deploy InviteFlow automatically and must not be used for a live event,
+critical guest check-in, or scheduled email delivery.
 
-## Before approving the Blueprint
+## Free architecture
 
-1. Confirm Render has access to the private GitHub InviteFlow repository.
-2. Read Render's preview of the actual monthly cost. Paid services and
-   storage charges begin when the Blueprint's first sync is approved.
-3. Confirm the intended region, database size, and resource names.
-4. Verify the frontend's exact HTTPS domain after creation. The API's
-   FRONTEND_URL and PUBLIC_WEB_URL values in render.yaml must match the
-   actual live frontend origin. Update and redeploy if Render gives a
-   different address.
-5. Complete full acceptance testing before opening the application to
-   real guests. Phone messaging and real email start disabled.
+- `inviteflow-web-ebunwadi` — public, free Next.js web service
+- `inviteflow-api-ebunwadi` — public, free NestJS web service
+- `inviteflow-db-ebunwadi` — free PostgreSQL 16, 1 GB fixed storage
 
-## Environment and networking
+All resources are in the Frankfurt region. **Free web services cannot
+receive private-network traffic**, so the API is a second public web
+service. The Next.js server proxies `/api/v1/*` to the API's external
+HTTPS address. The browser still uses the frontend's own domain for
+login, invitations, and guest check-in.
 
-- Render generates separate signing secrets, which must remain stable
-  once invitations are sent.
-- The private API receives DATABASE_URL from the managed database.
-  The scripts/with-render-db-tls.mjs wrapper enforces sslmode=require
-  for migrations and runtime. The private database uses a self-signed
-  certificate; sslmode=require encrypts transport without hostname
-  verification.
-- Next.js receives RENDER_API_INTERNAL_HOST from the API's private
-  service reference at build time and proxies all /api/v1 requests.
-- The database external IP allowlist is empty, so use Render's internal
-  connection, not an external URL.
+The Blueprint uses Render's `fromService.envVarKey:
+RENDER_EXTERNAL_URL` to resolve the frontend and API origins without
+guessing their generated `onrender.com` subdomains. The API rejects
+unsafe requests whose Origin is not the frontend's expected origin.
 
-## Validation and staged rollout
+## Testing restrictions you must know
 
-Run locally without provisioning any service:
+- After **15 minutes idle**, each free web service sleeps. A cold
+  request can take roughly a minute to wake a service. Two sleeping
+  services may make initial API requests especially slow.
+- Free web services share **750 instance-hours per month across the
+  workspace**, including other projects you already run. Exhausting
+  the workspace allowance suspends free services for the month.
+- Free PostgreSQL has a strict **30-day lifetime** and **1 GB size**.
+  It has **no backups**. After expiry, only upgrading it during the
+  14-day grace period can recover the data; after that it is deleted.
+- A free web instance has an **ephemeral filesystem**, so files written
+  during runtime cannot be treated as durable storage.
+- Free instances cannot run one-off jobs or pre-deploy commands.
+  The API therefore runs **`prisma migrate deploy` on startup**, before
+  `npm run start`, using the TLS wrapper.
+- Email workers and SMS/WhatsApp are **disabled** in this test stack.
+  While the API sleeps, timers and scheduled tasks do not run. Do not
+  use free hosting for 48-hour guest-pass notifications or a real gate.
+- Render's free service build minutes and outbound bandwidth have
+  separate workspace usage limits. Use test accounts and test data,
+  not real guest information.
 
-    node --test scripts/with-render-db-tls.test.mjs
-    render blueprints validate render.yaml
+## How to test the free Blueprint
 
-After the Blueprint plan is reviewed and approved, check the public
-frontend /api/v1/health/ready endpoint, sign up with test mailboxes,
-create and publish a test event, RSVP, check team permissions, print
-and scan passes, and test offline reconciliation.
+1. Review `render.yaml` on the deployment branch.
+2. In Render, make sure GitHub deployment credentials have access to
+   the private `Ebunwadi/InviteFlow` repository.
+3. After merging a green PR, open the Render Blueprint and choose
+   **Plan**. Check that *all three plans say `free`*.
+4. Explicitly approve the reviewed, free plan to create the resources.
+   Committing or planning never provisions them.
+5. The NestJS API may start after database migration. Render links
+   both services to the public web and API URLs automatically.
+6. Open the frontend's HTTPS address and check:
+   `/api/v1/health/live` and `/api/v1/health/ready` through the
+   **web** address. The API has a separate public URL on this tier.
+7. Test registration/login, event creation, visual invitation design,
+   private guest RSVP, roles, draft publishing and check-in.
+8. Before testing an API workflow, access the backend's public
+   health endpoint directly if it has slept. API cold starts can take
+   longer than the frontend's own first request.
+9. Capture failures without sharing secrets, invitation tokens,
+   contact details, or real guest data.
 
-Configure Resend only after the verified sender domain, HTTPS callback
-and signed delivery webhooks have been tested. Enable the API email
-worker on **one** instance. Do not enable Twilio or automatic retries
-until those flows have passed provider and consent tests.
+The app uses Render-generated independent signing secrets and the
+private database URL. `scripts/with-render-db-tls.mjs` adds
+`sslmode=require` before Prisma migrations and runtime.
 
-Before a real event, verify database backup availability and test
-restoring a backup to a separate environment. Take snapshots before
-Prisma migrations and retain a rollback-compatible release.
-Review docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md and
-docs/RELEASE-ACCEPTANCE-CHECKLIST.md.
+## Going from free testing to a real launch
 
-## Releases
+Use an always-on web/API deployment and a database with backups and a
+restore procedure. Move the API behind Render's private network as a
+paid private service, update the frontend to use the private host,
+and run migration and provider tests.
 
-The Blueprint sets autoDeployTrigger: off for both services. A
-successful merge to main does not automatically deploy new code.
-Trigger a controlled deployment only after checks and stage testing.
+Do not upgrade the testing plan blindly without checking service-type
+restrictions: a service's type can be difficult or impossible to change
+in place. Create replacement resources if necessary.
+
+Before accepting real events, finish:
+`docs/COMPLETE-E2E-MANUAL-TEST-PLAN.md` and
+`docs/RELEASE-ACCEPTANCE-CHECKLIST.md`.

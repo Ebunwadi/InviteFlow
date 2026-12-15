@@ -1,15 +1,26 @@
-# Review this paid infrastructure before applying the Blueprint.
-# Nothing is provisioned by committing this file.
+# Zero-cost TEST ONLY. Render Free tiers sleep on idle and are not production safe.
+# The Render Free PostgreSQL instance expires 30 days after creation with no backups.
+# Both services must be PUBLIC web services: free services cannot receive
+# incoming private-network requests. The Next.js rewrite talks to the API's
+# public HTTPS address, while browsers use /api/v1 on the web origin.
+#
+# Rendering this YAML does not create infrastructure; review the Blueprint
+# plan before approving the initial sync.
 services:
-  - type: pserv
+  - type: web
     name: inviteflow-api-ebunwadi
     runtime: node
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     autoDeployTrigger: off
     buildCommand: npm ci --no-audit --no-fund && npm run db:generate && npm run build -w @inviteflow/api
-    preDeployCommand: node scripts/with-render-db-tls.mjs npm run prisma:deploy -w @inviteflow/api
-    startCommand: node scripts/with-render-db-tls.mjs npm run start -w @inviteflow/api
+    # Free services do not support preDeployCommand, so deploy migrations
+    # idempotently on startup before accepting traffic.
+    startCommand: >-
+      node scripts/with-render-db-tls.mjs sh -c
+      'npm run prisma:deploy -w @inviteflow/api &&
+      exec npm run start -w @inviteflow/api'
+    healthCheckPath: /api/v1/health/live
     envVars:
       - key: NODE_ENV
         value: production
@@ -20,9 +31,15 @@ services:
           name: inviteflow-db-ebunwadi
           property: connectionString
       - key: FRONTEND_URL
-        value: https://inviteflow-web-ebunwadi.onrender.com
+        fromService:
+          type: web
+          name: inviteflow-web-ebunwadi
+          envVarKey: RENDER_EXTERNAL_URL
       - key: PUBLIC_WEB_URL
-        value: https://inviteflow-web-ebunwadi.onrender.com
+        fromService:
+          type: web
+          name: inviteflow-web-ebunwadi
+          envVarKey: RENDER_EXTERNAL_URL
       - key: INVITATION_LINK_SECRET
         generateValue: true
       - key: ACCOUNT_ACTION_SECRET
@@ -46,7 +63,7 @@ services:
     name: inviteflow-web-ebunwadi
     runtime: node
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     autoDeployTrigger: off
     buildCommand: npm ci --no-audit --no-fund && npm run build -w @inviteflow/web
     startCommand: npm run start -w @inviteflow/web
@@ -56,17 +73,18 @@ services:
         value: production
       - key: PORT
         value: "3000"
-      - key: RENDER_API_INTERNAL_HOST
+      # Free Render services cannot receive private-network calls.
+      # Use the public API URL; only the Next.js server reads this.
+      - key: RENDER_API_PUBLIC_URL
         fromService:
-          type: pserv
+          type: web
           name: inviteflow-api-ebunwadi
-          property: host
+          envVarKey: RENDER_EXTERNAL_URL
 
 databases:
   - name: inviteflow-db-ebunwadi
     databaseName: inviteflow
     postgresMajorVersion: "16"
     region: frankfurt
-    plan: 0.1c-256mb
-    diskSizeGB: 1
+    plan: free
     ipAllowList: []
