@@ -43,6 +43,8 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm run test
+      - name: Render database TLS wrapper tests
+        run: node --test scripts/with-render-db-tls.test.mjs
       - name: Event database integration test
         run: npm run test:integration -w @inviteflow/api
         env:
