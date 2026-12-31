@@ -1,3 +1,4 @@
+import { seating, tableFor } from '../check-in/pass-display';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { EventsService } from '../events/events.service';
@@ -74,15 +75,22 @@ export class RsvpReportsService {
       include: {
         guests: true,
         eligibility: { select: { sessionId: true } },
-        rsvp: { include: { attendees: { include: { attendance: true } } } },
+        rsvp: { include: { attendees: { include: {
+          attendance: true, seatingAssignments: seating,
+        } } } },
       },
     });
     const sessionById = new Map(event.sessions.map(session => [session.id, session.title]));
+    type Attendee = NonNullable<(typeof parties)[number]['rsvp']>['attendees'][number];
+    const tables = (guest: Attendee) => guest.attendance.map(({ sessionId }) => {
+      const session = sessionById.get(sessionId) ?? 'Removed session';
+      return session + ': ' + (tableFor(guest, sessionId) ?? 'Unassigned');
+    }).join('; ');
     if (kind === 'parties') {
       return rsvpCsv([
         'Event', 'Party', 'Contact email', 'Contact phone', 'Named invitees',
         'Seat allowance', 'RSVP status', 'Confirmed attendees',
-        'Revision', 'Invited sessions',
+        'Revision', 'Invited sessions', 'Tables by guest and session',
       ], parties.map(party => [
         event.title, party.label, party.contactEmail, party.contactPhone,
         party.guests.map(g => g.fullName).join('; '), party.allowedSeats,
@@ -90,6 +98,9 @@ export class RsvpReportsService {
         party.rsvp?.status === 'ATTENDING' ? party.rsvp.attendees.length : 0,
         party.rsvp?.revision ?? 0,
         party.eligibility.map(e => sessionById.get(e.sessionId) ?? 'Removed session').join('; '),
+        party.rsvp?.status === 'ATTENDING'
+          ? party.rsvp.attendees.map(guest => guest.fullName + ' — ' + tables(guest)).join(' | ')
+          : '',
       ]));
     }
     const rows = parties.flatMap(party =>
@@ -99,13 +110,13 @@ export class RsvpReportsService {
             attendee.isPlusOne ? 'Plus-one' : 'Named guest',
             attendee.attendance.map(a =>
               sessionById.get(a.sessionId) ?? 'Removed session').join('; '),
-            party.contactEmail, party.contactPhone,
+            party.contactEmail, party.contactPhone, tables(attendee),
           ])
         : [],
     );
     return rsvpCsv([
       'Event', 'Party', 'Confirmed guest', 'Guest type', 'Confirmed sessions',
-      'Party contact email', 'Party contact phone',
+      'Party contact email', 'Party contact phone', 'Tables by session',
     ], rows);
   }
 }

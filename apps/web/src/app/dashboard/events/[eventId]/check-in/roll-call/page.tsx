@@ -27,6 +27,7 @@ type RollCall = {
     attendeeId: string;
     name: string;
     party: string;
+    tableName: string | null;
     plusOne: boolean;
     alreadyCheckedAt: string | null;
   }>;
@@ -139,14 +140,16 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
         {Object.values(marked).filter(Boolean).length} provisional paper marks on this sheet.
         Marks reset if you reload or refresh the roster.
       </p>
-      <table className="w-full border-collapse text-sm text-left">
+      <div className="overflow-x-auto print:overflow-visible">
+      <table className="w-full border-collapse text-sm text-left [overflow-wrap:anywhere] min-w-[36rem] print:min-w-0">
         <thead><tr className="border-b-2">
           <th className="p-2 w-12">Tick</th>
           <th className="p-2">Guest</th>
           <th className="p-2">Party</th>
+          <th className="p-2">Table</th>
           <th className="p-2">Checked in when printed</th>
         </tr></thead>
-        <tbody>{sheet.guests.map(guest => <tr key={guest.attendeeId} className="border-b">
+        <tbody>{sheet.guests.map(guest => <tr key={guest.attendeeId} className="border-b break-inside-avoid">
           <td className="p-2"><input type="checkbox"
             className="h-5 w-5 accent-[#315c4a]"
             aria-label={'Provisional roll call mark for ' + guest.name}
@@ -156,10 +159,12 @@ function EmergencyRollCall({ eventId }: { eventId: string }) {
             }))}/></td>
           <td className="p-2">{guest.name}{guest.plusOne ? ' (plus-one)' : ''}</td>
           <td className="p-2">{guest.party}</td>
+          <td className="p-2">{guest.tableName ?? 'Unassigned'}</td>
           <td className="p-2">{guest.alreadyCheckedAt ?
             displayDateTime(guest.alreadyCheckedAt) : '—'}</td>
         </tr>)}</tbody>
       </table>
+      </div>
       {sheet.guests.length === 0 && <p className="text-sm">
         No confirmed attendees for this session.
       </p>}

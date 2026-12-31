@@ -187,6 +187,7 @@ export class CheckInService {
           attendeeId: true,
           attendee: { select: {
             fullName: true, isPlusOne: true,
+            seatingAssignments: { ...seating, where: { sessionId } },
             rsvp: { select: { party: { select: { label: true } } } },
           } },
         },
@@ -208,6 +209,7 @@ export class CheckInService {
         attendeeId: row.attendeeId,
         name: row.attendee.fullName,
         party: row.attendee.rsvp.party.label,
+        tableName: tableFor(row.attendee, sessionId),
         plusOne: row.attendee.isPlusOne,
         alreadyCheckedAt: checked.get(row.attendeeId) ?? null,
       })),

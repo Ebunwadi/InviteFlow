@@ -293,7 +293,7 @@ function AnalyticsWorkspace({ eventId }: { eventId: string }) {
 
     <section className="panel p-6 mt-8">
       <h2 className="font-serif text-2xl">Export reports</h2>
-      <p className="text-sm text-[#718276] mt-2">Download private, organiser-only CSV reports.
+      <p className="text-sm text-[#718276] mt-2">Both organiser-only CSV reports include table assignments by session.
         Do not upload guest contact details to public services.</p>
       <div className="flex flex-wrap gap-3 mt-5">
         <button className="btn-primary" type="button" disabled={busy}
