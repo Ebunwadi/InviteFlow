@@ -11,11 +11,11 @@ export class EmailProviderError extends Error {
   }
 }
 
-export type EmailDeliveryMode = 'preview' | 'resend' | 'gmail';
+export type EmailDeliveryMode = 'preview' | 'resend' | 'gmail' | 'gmail_api';
 
 export function deliveryMode(): EmailDeliveryMode {
   const configured = process.env.EMAIL_DELIVERY_MODE;
-  return configured === 'resend' || configured === 'gmail' ? configured : 'preview';
+  return configured === 'gmail_api' || configured === 'resend' || configured === 'gmail' ? configured : 'preview';
 }
 
 export function publicInvitationUrl(token: string): string {
@@ -76,6 +76,7 @@ export class EmailProvider {
     if (deliveryMode() === 'preview') {
       return { outcome: 'PREVIEWED', providerId: null };
     }
+    if (deliveryMode() === 'gmail_api') return this.sendGmailApi(args);
     if (deliveryMode() === 'gmail') {
       return this.sendGmail(args);
     }
@@ -122,6 +123,75 @@ export class EmailProvider {
       throw new EmailProviderError(null, 'PROVIDER_RESPONSE_UNKNOWN');
     }
     return { outcome: 'ACCEPTED', providerId: data.id };
+  }
+
+  /** Staging only. Use Gmail's HTTPS send endpoint, never its SMTP port. */
+  private async sendGmailApi(args: {
+    to: string; subject: string; text: string; html: string;
+    attachments?: EmailInlineAttachment[];
+  }): Promise<{ outcome: 'ACCEPTED'; providerId: string }> {
+    const sender = process.env.GMAIL_SENDER?.toLowerCase();
+    const client = process.env.GMAIL_CLIENT_ID;
+    const secret = process.env.GMAIL_CLIENT_SECRET;
+    const refresh = process.env.GMAIL_REFRESH_TOKEN;
+    if (!sender || !client || !secret || !refresh) {
+      throw new EmailProviderError(400, 'GMAIL_API_NOT_CONFIGURED');
+    }
+    const allowed = (process.env.GMAIL_TEST_RECIPIENTS ?? sender)
+      .split(',').map(email => email.trim().toLowerCase());
+    if (!/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(args.to) ||
+        !allowed.includes(args.to.toLowerCase())) {
+      throw new EmailProviderError(403, 'GMAIL_TEST_RECIPIENT_REQUIRED');
+    }
+    // The local SMTP type declaration does not describe Nodemailer's stream transport.
+    const compose = nodemailer.createTransport as unknown as (options: {
+      streamTransport: true; buffer: true; newline: 'windows';
+      disableFileAccess: true; disableUrlAccess: true;
+    }) => { sendMail(message: object): Promise<{ message: Buffer }> };
+    let raw: string;
+    let access: string;
+    try {
+      const mime = await compose({
+        streamTransport: true, buffer: true, newline: 'windows',
+        disableFileAccess: true, disableUrlAccess: true,
+      }).sendMail({
+        from: { name: 'InviteFlow', address: sender }, to: { address: args.to },
+        subject: args.subject, text: args.text, html: args.html,
+        attachments: args.attachments?.map(item => ({ ...item, contentDisposition: 'inline' })),
+      });
+      raw = mime.message.toString('base64url');
+      const token = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+        body: new URLSearchParams({ client_id: client, client_secret: secret,
+          refresh_token: refresh, grant_type: 'refresh_token' }),
+      });
+      if (!token.ok) throw new Error();
+      const auth: unknown = await token.json();
+      if (!auth || typeof auth !== 'object' || !('access_token' in auth) ||
+          typeof auth.access_token !== 'string' || !auth.access_token) throw new Error();
+      access = auth.access_token;
+    } catch {
+      throw new EmailProviderError(400, 'GMAIL_PREPARATION_FAILED');
+    }
+    try {
+      const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
+        headers: { Authorization: 'Bearer ' + access, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ raw }),
+      });
+      if (!response.ok && response.status < 500 && response.status !== 408) {
+        throw new EmailProviderError(response.status, 'GMAIL_API_REJECTED');
+      }
+      if (!response.ok) throw new Error();
+      const result: unknown = await response.json();
+      if (!result || typeof result !== 'object' || !('id' in result) ||
+          typeof result.id !== 'string' || !result.id) throw new Error();
+      return { outcome: 'ACCEPTED', providerId: result.id.slice(0, 120) };
+    } catch (error) {
+      if (error instanceof EmailProviderError) throw error;
+      // Gmail has no idempotency key. Leave uncertain sends for manual review.
+      throw new EmailProviderError(null, 'GMAIL_API_OUTCOME_UNKNOWN');
+    }
   }
 
   /**
