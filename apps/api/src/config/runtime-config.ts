@@ -10,8 +10,19 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): voi
   }
 
   const mode = env.EMAIL_DELIVERY_MODE ?? 'preview';
-  if (!['preview', 'resend', 'gmail'].includes(mode)) {
-    throw new Error('EMAIL_DELIVERY_MODE must be preview, resend or gmail');
+  if (!['preview', 'resend', 'gmail', 'gmail_api'].includes(mode)) {
+    throw new Error('EMAIL_DELIVERY_MODE must be preview, resend, gmail or gmail_api');
+  }
+  if (mode === 'gmail_api') {
+    if (!env.GMAIL_CLIENT_ID?.trim() || !env.GMAIL_CLIENT_SECRET?.trim() ||
+        !env.GMAIL_REFRESH_TOKEN?.trim() ||
+        !/^[a-z0-9.+_-]+@gmail\.com$/i.test(env.GMAIL_SENDER ?? '')) {
+      throw new Error('Gmail API requires OAuth client credentials, refresh token and GMAIL_SENDER');
+    }
+    if (env.GMAIL_TEST_RECIPIENTS?.split(',').some(address =>
+      !/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(address.trim()))) {
+      throw new Error('GMAIL_TEST_RECIPIENTS must contain comma-separated test addresses');
+    }
   }
   if (mode === 'gmail' && production) {
     throw new Error('Gmail SMTP is only supported for local/staging testing');
