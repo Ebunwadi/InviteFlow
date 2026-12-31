@@ -25,6 +25,7 @@ trap 'exit 0' TERM INT
 (cd apps/api && PORT=8001 API_LOOPBACK_ONLY=true exec node dist/main.js) &
 pids+=("$!")
 unset DATABASE_URL INVITATION_LINK_SECRET ACCOUNT_ACTION_SECRET
+unset GMAIL_CLIENT_ID GMAIL_CLIENT_SECRET GMAIL_REFRESH_TOKEN GMAIL_SENDER GMAIL_TEST_RECIPIENTS
 exec_web() {
   exec node node_modules/next/dist/bin/next start apps/web --hostname 0.0.0.0 --port "${PORT:-10000}"
 }
