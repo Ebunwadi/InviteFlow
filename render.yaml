@@ -1,0 +1,44 @@
+# Disposable staging only. The free database expires after 30 days.
+databases:
+  - name: inviteflow-staging-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    ipAllowList: []
+
+services:
+  - type: web
+    name: inviteflow-staging
+    runtime: node
+    region: frankfurt
+    plan: free
+    branch: deploy/render-staging
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run db:generate && npm run build
+    startCommand: bash deploy/render-staging.sh
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: API_INTERNAL_URL
+        value: http://127.0.0.1:8001
+      - key: DATABASE_URL
+        fromDatabase:
+          name: inviteflow-staging-db
+          property: connectionString
+      - key: INVITATION_LINK_SECRET
+        generateValue: true
+      - key: ACCOUNT_ACTION_SECRET
+        generateValue: true
+      - key: EMAIL_DELIVERY_MODE
+        value: preview
+      - key: EMAIL_WORKER_ENABLED
+        value: "false"
+      - key: EMAIL_SAFE_RETRY_ENABLED
+        value: "false"
+      - key: PHONE_MESSAGING_MODE
+        value: disabled
+      - key: PHONE_WORKER_ENABLED
+        value: "false"
