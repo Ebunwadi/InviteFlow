@@ -1,0 +1,112 @@
+# Zero-cost Render HOSTING for production-like integration testing ONLY.
+# This setup sends REAL email and SMS when configured. Resend/Twilio may charge.
+# Render Free tiers sleep on idle and are not production safe.
+# The Render Free PostgreSQL instance expires 30 days after creation with no backups.
+# Both services must be PUBLIC web services: free services cannot receive
+# incoming private-network requests. The Next.js rewrite talks to the API's
+# public HTTPS address, while browsers use /api/v1 on the web origin.
+#
+# Rendering this YAML does not create infrastructure; review the Blueprint
+# plan before approving the initial sync.
+services:
+  - type: web
+    name: inviteflow-api-ebunwadi
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci --no-audit --no-fund && npm run db:generate && npm run build -w @inviteflow/api
+    # Free services do not support preDeployCommand, so deploy migrations
+    # idempotently on startup before accepting traffic.
+    startCommand: >-
+      node scripts/with-render-db-tls.mjs sh -c
+      'npm run prisma:deploy -w @inviteflow/api &&
+      exec npm run start -w @inviteflow/api'
+    healthCheckPath: /api/v1/health/live
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8001"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: inviteflow-db-ebunwadi
+          property: connectionString
+      # Bootstrap URLs are intentionally unusable to prevent accidental sends.
+      # API starts before Render creates the web service. Once the frontend
+      # exists, update BOTH settings to the real web HTTPS URL in Render,
+      # redeploy the API and update this Blueprint before later syncs.
+      - key: FRONTEND_URL
+        value: https://pending-inviteflow-host.invalid
+      - key: PUBLIC_WEB_URL
+        value: https://pending-inviteflow-host.invalid
+      - key: INVITATION_LINK_SECRET
+        generateValue: true
+      - key: ACCOUNT_ACTION_SECRET
+        generateValue: true
+      - key: SESSION_DAYS
+        value: "7"
+      - key: SESSION_MAX_DAYS
+        value: "30"
+      # Real provider traffic is intentionally enabled in STAGING. The
+      # credentials below are entered privately at the FIRST Blueprint approval.
+      # The app refuses to start if Resend or Twilio configuration is missing.
+      - key: EMAIL_DELIVERY_MODE
+        value: resend
+      - key: EMAIL_WORKER_ENABLED
+        value: "true"
+      # Only enable this later during the controlled Resend idempotency test.
+      - key: EMAIL_SAFE_RETRY_ENABLED
+        value: "false"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_WEBHOOK_SECRET
+        sync: false
+      - key: PHONE_MESSAGING_MODE
+        value: twilio
+      - key: PHONE_WORKER_ENABLED
+        value: "true"
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_VERIFY_SERVICE_SID
+        sync: false
+      - key: TWILIO_SMS_FROM
+        sync: false
+      # For approved business-initiated WhatsApp passes, add these manually
+      # to the API environment after an approved sender/template exists:
+      # TWILIO_WHATSAPP_FROM, TWILIO_WHATSAPP_PASS_CONTENT_SID
+      # Twilio trial/WhatsApp Sandbox has separate limitations.
+
+  - type: web
+    name: inviteflow-web-ebunwadi
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci --no-audit --no-fund && npm run build -w @inviteflow/web
+    startCommand: npm run start -w @inviteflow/web
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      # Free Render services cannot receive private-network calls.
+      # Use the public API URL; only the Next.js server reads this.
+      - key: RENDER_API_PUBLIC_URL
+        fromService:
+          type: web
+          name: inviteflow-api-ebunwadi
+          envVarKey: RENDER_EXTERNAL_URL
+
+databases:
+  - name: inviteflow-db-ebunwadi
+    databaseName: inviteflow
+    postgresMajorVersion: "16"
+    region: frankfurt
+    plan: free
+    ipAllowList: []

@@ -53,7 +53,7 @@ Built with **Next.js 16**, **NestJS 11**, **TypeScript**, **Prisma 7**, and **Po
 | Containers | Docker, Docker Compose | Reproducible builds, API/web runtime, one-shot production migrations |
 | CI | GitHub Actions | Type checking, linting, tests, PostgreSQL integration and Docker smoke builds |
 
-\`\`\`text
+```text
 apps/
   api/               NestJS API, Prisma schema and migrations
   web/               Next.js application and public guest pages
@@ -64,11 +64,11 @@ deploy/
 compose.production.yml
 docker-compose.yml   Local development PostgreSQL only
 docs/                Architecture decisions, acceptance tests and operations notes
-\`\`\`
+```
 
 ### Request flow
 
-\`\`\`text
+```text
 Browser
   |
   | HTTPS (single public origin)
@@ -87,20 +87,20 @@ NestJS API :8001 (private network)
   +----> Resend and optional Twilio
   |
   +----> Database-backed background jobs
-\`\`\`
+```
 
-The browser does not need direct access to the NestJS port or the PostgreSQL database. The internal Next.js API rewrite target is set through \`API_INTERNAL_URL\` **at build time**.
+The browser does not need direct access to the NestJS port or the PostgreSQL database. The internal Next.js API rewrite target is set through `API_INTERNAL_URL` **at build time**.
 
 ## Local development
 
 ### Requirements
 
-- Node.js **22.12+** and npm (see \`.nvmrc\`)
+- Node.js **22.12+** and npm (see `.nvmrc`)
 - Docker Engine or Docker Desktop with Compose
 
 From the repository root:
 
-\`\`\`bash
+```bash
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.local.example apps/web/.env.local
 npm ci
@@ -108,9 +108,9 @@ npm run db:up
 npm run db:generate
 npm run db:migrate
 npm run dev
-\`\`\`
+```
 
-On Windows PowerShell, use \`Copy-Item\` instead of \`cp\`. For local development, replace the placeholder signing secrets in \`apps/api/.env\` with your own values.
+On Windows PowerShell, use `Copy-Item` instead of `cp`. For local development, replace the placeholder signing secrets in `apps/api/.env` with your own values.
 
 | Local endpoint | URL |
 | --- | --- |
@@ -123,7 +123,7 @@ The development Compose file starts **PostgreSQL only**. Do not use its example 
 
 ### Useful commands
 
-\`\`\`bash
+```bash
 npm run dev
 npm run typecheck
 npm run lint
@@ -134,41 +134,41 @@ npm run db:generate
 npm run db:migrate
 npm run db:studio
 npm run db:down
-\`\`\`
+```
 
 Integration tests need a reachable test PostgreSQL database. CI provisions a disposable database and runs migrations before its tests.
 
 ## Environment configuration
 
-Use \`apps/api/.env.example\` as the local reference. **Never commit secrets or share a production environment file.**
+Use `apps/api/.env.example` as the local reference. **Never commit secrets or share a production environment file.**
 
 | Variable | Purpose |
 | --- | --- |
-| \`NODE_ENV\` | \`development\`, \`test\`, or \`production\` |
-| \`DATABASE_URL\` | PostgreSQL connection URI; production requires remote PostgreSQL with TLS |
-| \`FRONTEND_URL\` | Exact canonical HTTPS browser origin in production |
-| \`PUBLIC_WEB_URL\` | Exact canonical HTTPS origin used for guest links and webhooks |
-| \`INVITATION_LINK_SECRET\` | Independent random secret for private invitation links |
-| \`ACCOUNT_ACTION_SECRET\` | Different random secret for account verification/recovery links |
-| \`SESSION_DAYS\`, \`SESSION_MAX_DAYS\` | Idle and absolute session lifetimes |
-| \`EMAIL_DELIVERY_MODE\` | \`preview\` (no real sends) or \`resend\` in production; \`gmail\` is development-only |
-| \`EMAIL_WORKER_ENABLED\` | Enables database-backed email jobs on the running API instance |
-| \`RESEND_API_KEY\`, \`EMAIL_FROM\` | Real email provider key and verified sender address |
-| \`RESEND_WEBHOOK_SECRET\` | Secret for signature-verified delivery receipts from Resend |
-| \`EMAIL_SAFE_RETRY_ENABLED\` | Opt-in, bounded Resend-only recovery of uncertain email outcomes; default \`false\` |
-| \`PHONE_MESSAGING_MODE\`, \`PHONE_WORKER_ENABLED\` | Optional phone features; default \`disabled\` / \`false\` |
-| \`TWILIO_*\` | Provider credentials, Verify service, sender and approved template when phone delivery is enabled |
-| \`API_INTERNAL_URL\` | Server-side Next.js proxy destination, e.g. \`http://api:8001\` in production Compose |
+| `NODE_ENV` | `development`, `test`, or `production` |
+| `DATABASE_URL` | PostgreSQL connection URI; production requires remote PostgreSQL with TLS |
+| `FRONTEND_URL` | Exact canonical HTTPS browser origin in production |
+| `PUBLIC_WEB_URL` | Exact canonical HTTPS origin used for guest links and webhooks |
+| `INVITATION_LINK_SECRET` | Independent random secret for private invitation links |
+| `ACCOUNT_ACTION_SECRET` | Different random secret for account verification/recovery links |
+| `SESSION_DAYS`, `SESSION_MAX_DAYS` | Idle and absolute session lifetimes |
+| `EMAIL_DELIVERY_MODE` | `preview` (no real sends) or `resend` in production; `gmail` is development-only |
+| `EMAIL_WORKER_ENABLED` | Enables database-backed email jobs on the running API instance |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Real email provider key and verified sender address |
+| `RESEND_WEBHOOK_SECRET` | Secret for signature-verified delivery receipts from Resend |
+| `EMAIL_SAFE_RETRY_ENABLED` | Opt-in, bounded Resend-only recovery of uncertain email outcomes; default `false` |
+| `PHONE_MESSAGING_MODE`, `PHONE_WORKER_ENABLED` | Optional phone features; default `disabled` / `false` |
+| `TWILIO_*` | Provider credentials, Verify service, sender and approved template when phone delivery is enabled |
+| `API_INTERNAL_URL` | Server-side Next.js proxy destination, e.g. `http://api:8001` in production Compose |
 
 Generate **two separate** signing secrets with a command like:
 
-\`\`\`bash
+```bash
 node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
-\`\`\`
+```
 
 Run it twice, one value for each secret. Keep these stable: rotating the invitation secret can invalidate previously issued guest links.
 
-For safe local email testing, use \`EMAIL_DELIVERY_MODE=preview\`. Preview mode does **not** send real verification, recovery, or guest emails.
+For safe local email testing, use `EMAIL_DELIVERY_MODE=preview`. Preview mode does **not** send real verification, recovery, or guest emails.
 
 ## Production deployment
 
@@ -179,36 +179,36 @@ The repository provides a reference **Docker Compose deployment** with a separat
 1. Register a domain and configure DNS.
 2. Provision a **managed PostgreSQL** database with TLS, encrypted backups and a tested restore path; use separate staging and production databases.
 3. Provision a host for the web and API containers. Expose **only HTTPS** via a reverse proxy; keep ports 3000, 8001 and 5432 off the public internet.
-4. Create a production environment file **outside the repository**, e.g. \`/secure/inviteflow.env\`, readable only by administrators.
-5. Set distinct secrets, the HTTPS domain values and the database URI (with \`sslmode=require\` or stronger verification where supported).
-6. Initially use \`EMAIL_DELIVERY_MODE=preview\`, \`EMAIL_WORKER_ENABLED=false\`, \`EMAIL_SAFE_RETRY_ENABLED=false\`, and \`PHONE_MESSAGING_MODE=disabled\`.
+4. Create a production environment file **outside the repository**, e.g. `/secure/inviteflow.env`, readable only by administrators.
+5. Set distinct secrets, the HTTPS domain values and the database URI (with `sslmode=require` or stronger verification where supported).
+6. Initially use `EMAIL_DELIVERY_MODE=preview`, `EMAIL_WORKER_ENABLED=false`, `EMAIL_SAFE_RETRY_ENABLED=false`, and `PHONE_MESSAGING_MODE=disabled`.
 
 ### Build and start
 
 From a checked-out production release on the server:
 
-\`\`\`bash
+```bash
 docker compose --env-file /secure/inviteflow.env -f compose.production.yml config --quiet
 docker compose --env-file /secure/inviteflow.env -f compose.production.yml build
 docker compose --env-file /secure/inviteflow.env -f compose.production.yml up -d
 docker compose --env-file /secure/inviteflow.env -f compose.production.yml ps
-\`\`\`
+```
 
-The \`migrate\` service executes \`prisma migrate deploy\` before the API starts. The API readiness check must pass before the web service starts. **Never run \`prisma migrate reset\` against production data.** Review SQL migrations and take a database snapshot before each release that changes the schema.
+The `migrate` service executes `prisma migrate deploy` before the API starts. The API readiness check must pass before the web service starts. **Never run `prisma migrate reset` against production data.** Review SQL migrations and take a database snapshot before each release that changes the schema.
 
-Terminate TLS at a reverse proxy forwarding to \`127.0.0.1:3000\`. **Do not log complete request URLs** at the proxy: private invitation bearer tokens appear in URL paths such as \`/invite/:token\`.
+Terminate TLS at a reverse proxy forwarding to `127.0.0.1:3000`. **Do not log complete request URLs** at the proxy: private invitation bearer tokens appear in URL paths such as `/invite/:token`.
 
 ### Enable real email
 
 Once HTTPS, the sender domain and staging tests are working:
 
 1. Verify your sending domain and configure its recommended DNS records with Resend.
-2. Set \`EMAIL_DELIVERY_MODE=resend\`, \`RESEND_API_KEY\`, and \`EMAIL_FROM\`.
-3. Register a signed callback at \`https://YOUR_DOMAIN/api/v1/webhooks/resend\` and set \`RESEND_WEBHOOK_SECRET\`.
-4. Enable \`EMAIL_WORKER_ENABLED=true\` on **one API instance** and test verification, password reset, invitations, guest opt-in, campaigns and scheduled QR passes.
-5. Keep \`EMAIL_SAFE_RETRY_ENABLED=false\` until provider-side idempotency tests pass. Enable phone delivery separately only after Twilio verification, consent and real-device tests.
+2. Set `EMAIL_DELIVERY_MODE=resend`, `RESEND_API_KEY`, and `EMAIL_FROM`.
+3. Register a signed callback at `https://YOUR_DOMAIN/api/v1/webhooks/resend` and set `RESEND_WEBHOOK_SECRET`.
+4. Enable `EMAIL_WORKER_ENABLED=true` on **one API instance** and test verification, password reset, invitations, guest opt-in, campaigns and scheduled QR passes.
+5. Keep `EMAIL_SAFE_RETRY_ENABLED=false` until provider-side idempotency tests pass. Enable phone delivery separately only after Twilio verification, consent and real-device tests.
 
-A provider's \`ACCEPTED\` status is not proof of inbox delivery. A signed \`DELIVERED\` callback means the recipient's mail server accepted the message; it does not prove the recipient saw it.
+A provider's `ACCEPTED` status is not proof of inbox delivery. A signed `DELIVERED` callback means the recipient's mail server accepted the message; it does not prove the recipient saw it.
 
 ### Release and operations
 
@@ -231,6 +231,7 @@ Before using InviteFlow for a real event:
 
 ## Additional documentation
 
+- [Render Free full-integration staging guide](docs/RENDER-DEPLOYMENT.md)
 - [Architecture and production runtime decision](docs/ADR-008-production-runtime-and-deployment.md)
 - [Authentication and session design](docs/ADR-001-sessions.md)
 - [Event lifecycle](docs/ADR-002-event-lifecycle.md)

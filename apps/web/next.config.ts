@@ -5,8 +5,14 @@ import type { NextConfig } from 'next';
  * this value through NEXT_PUBLIC_* variables or browser code.
  */
 function apiInternalOrigin(): string {
+  // Paid Render deployments can use a private API hostname; the free
+  // testing setup must use the API's public HTTPS URL because free web
+  // services cannot receive private-network traffic.
+  const renderHost = process.env.RENDER_API_INTERNAL_HOST;
+  const publicUrl = process.env.RENDER_API_PUBLIC_URL;
   const raw = process.env.API_INTERNAL_URL ??
-    (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8001');
+    (renderHost ? `http://${renderHost}:8001` : publicUrl ??
+      (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8001'));
   let url: URL;
   try { url = new URL(raw); }
   catch { throw new Error('API_INTERNAL_URL must be a valid internal HTTP(S) origin'); }
