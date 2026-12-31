@@ -54,7 +54,8 @@ async function bootstrap(): Promise<void> {
   }));
 
   const port = Number(process.env.PORT ?? 8001);
-  await app.listen(port, '0.0.0.0');
+  const host = process.env.API_LOOPBACK_ONLY === 'true' ? '127.0.0.1' : '0.0.0.0';
+  await app.listen(port, host);
   console.log(`InviteFlow API listening at http://localhost:${port}/api/v1`);
 }
 
