@@ -3,7 +3,26 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { displayDateTime } from '@/lib/date-format';
-import { qrSvgPath } from '@/lib/check-in-qr';
+import qrcode from 'qrcode-generator';
+
+function EntryQr({ value, title }: { value: string; title: string }) {
+  const qr = qrcode(0, 'M');
+  qr.addData(value, 'Byte');
+  qr.make();
+  const n = qr.getModuleCount();
+  const path: string[] = [];
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (qr.isDark(y, x)) path.push('M' + x + ' ' + y + 'h1v1h-1z');
+    }
+  }
+  return <svg viewBox={[-4, -4, n + 8, n + 8].join(' ')} width="320" height="320"
+    role="img" aria-label={'QR pass for ' + title} shapeRendering="crispEdges"
+    style={{ maxWidth: '100%', height: 'auto', background: 'white' }}>
+    <rect x="-4" y="-4" width={n + 8} height={n + 8} fill="white"/>
+    <path d={path.join('')} fill="black"/>
+  </svg>;
+}
 
 type GuestPass = {
   sessionId: string;
@@ -12,6 +31,7 @@ type GuestPass = {
   availableAt: string;
   released: boolean;
   qr?: string;
+  qrUrl?: string;
   code?: string;
   attendeeNames?: string[];
 };
@@ -76,16 +96,10 @@ export function GuestCheckInPass({ token, accepted }: {
           </p>
           : <>
             <p className="text-sm text-[#718276] mt-3">
-              {pass.attendeeNames?.join(', ')}
+              {pass.attendeeNames?.map((name, i) => <span className="block" key={i}>{name}</span>)}
             </p>
             {pass.qr && <div className="flex justify-center mt-5">
-              <svg viewBox="0 0 37 37" width="268" height="268"
-                xmlns="http://www.w3.org/2000/svg"
-                role="img" aria-label={'QR pass for ' + pass.sessionTitle}
-                style={{ maxWidth: '100%', background: 'white' }}>
-                <rect width="37" height="37" fill="#fff"/>
-                <path d={qrSvgPath(pass.qr)} fill="#111"/>
-              </svg>
+              <EntryQr value={pass.qrUrl ?? pass.qr} title={pass.sessionTitle}/>
             </div>}
             {pass.code && <div className="text-center mt-4">
               <p className="text-xs uppercase tracking-widest text-[#718276]">

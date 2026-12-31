@@ -1,3 +1,4 @@
+import qrcode from 'qrcode-generator';
 import { deflateSync } from 'node:zlib';
 import { qrMatrix } from './check-in-qr';
 
@@ -34,7 +35,7 @@ export function checkInQrPng(token: string, scale = 6): Buffer {
   if (!Number.isInteger(scale) || scale < 2 || scale > 12) {
     throw new Error('INVALID_QR_SCALE');
   }
-  const matrix = qrMatrix(token);
+  const matrix = /^https?:/.test(token) ? passMatrix(token) : qrMatrix(token);
   const side = (matrix.length + 8) * scale;
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(side, 0);
@@ -60,4 +61,13 @@ export function checkInQrPng(token: string, scale = 6): Buffer {
     pngChunk('IDAT', deflateSync(image, { level: 9 })),
     pngChunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+function passMatrix(url: string) {
+  const qr = qrcode(0, 'M');
+  qr.addData(url, 'Byte');
+  qr.make();
+  const length = qr.getModuleCount();
+  return Array.from({ length }, (_, y) =>
+    Array.from({ length }, (_, x) => qr.isDark(y, x)));
 }

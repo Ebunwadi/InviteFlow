@@ -1,3 +1,4 @@
+import { gateUrl, seating, tableFor } from './pass-display';
 import {
   ConflictException, Injectable, NotFoundException,
 } from '@nestjs/common';
@@ -55,7 +56,7 @@ export class CheckInService {
             event: { include: { sessions: { orderBy: { startsAt: 'asc' } } } },
             eligibility: { select: { sessionId: true } },
             rsvp: { include: {
-              attendees: { include: { attendance: true } },
+              attendees: { include: { attendance: true, seatingAssignments: seating } },
             } },
           },
         },
@@ -72,7 +73,7 @@ export class CheckInService {
     const passes: Array<{
       sessionId: string; sessionTitle: string; startsAt: Date;
       availableAt: string; released: boolean;
-      qr?: string; code?: string; attendeeNames?: string[];
+      qrUrl?: string; qr?: string; code?: string; attendeeNames?: string[];
     }> = [];
     for (const session of party.event.sessions) {
       if (!eligible.has(session.id)) continue;
@@ -117,8 +118,12 @@ export class CheckInService {
       passes.push({
         sessionId: session.id, sessionTitle: session.title,
         startsAt: session.startsAt, availableAt, released: true,
+        qrUrl: gateUrl(party.eventId, session.id, generated.qr),
         qr: generated.qr, code: generated.code,
-        attendeeNames: attendees.map(a => a.fullName),
+        attendeeNames: attendees.map(a => {
+          const table = tableFor(a, session.id);
+          return table ? a.fullName + ' · Table: ' + table : a.fullName;
+        }),
       });
     }
     return { passes };
@@ -229,7 +234,7 @@ export class CheckInService {
             } },
             rsvp: { include: {
               attendees: {
-                include: { attendance: { select: { sessionId: true } } },
+                include: { attendance: { select: { sessionId: true } }, seatingAssignments: seating },
               },
             } },
           },
@@ -274,7 +279,7 @@ export class CheckInService {
       sessionTitle: record.session.title,
       attendees: attendees.map(a => ({
         id: a.id, name: a.fullName, plusOne: a.isPlusOne,
-        checkedAt: checkedById.get(a.id) ?? null,
+        tableName: tableFor(a, dto.sessionId), checkedAt: checkedById.get(a.id) ?? null,
       })),
     };
   }

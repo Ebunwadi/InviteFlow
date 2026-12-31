@@ -18,10 +18,8 @@ type SessionList = {
   eventName: string;
   sessions: Array<{ id: string; title: string }>;
 };
-type Scanner = { detect(video: HTMLVideoElement): Promise<Array<{ rawValue: string }>> };
-type DetectorWindow = Window & {
-  BarcodeDetector?: new (settings: { formats: string[] }) => Scanner;
-};
+import { gateCamera } from '@/lib/gate-camera';
+import { gateCredential } from '@/lib/gate-link';
 
 /**
  * Offline mode is provisional only. Hash-matched passes and locally queued
@@ -176,7 +174,7 @@ function OfflineGate({ eventId }: { eventId: string }) {
     scanInProgress.current = true;
     setError(''); setNotice('');
     try {
-      const result = await findOfflinePass(packageData.manifest, input.trim());
+      const result = await findOfflinePass(packageData.manifest, gateCredential(input) ?? input.trim());
       if (!result) {
         setMatched(null);
         setError('Pass not found in this session snapshot, invalid, or outside its offline entry window.');
@@ -292,10 +290,6 @@ function OfflineGate({ eventId }: { eventId: string }) {
   }
 
   async function startCamera() {
-    const detectorClass = (window as DetectorWindow).BarcodeDetector;
-    if (!detectorClass) {
-      setError('Camera QR detection unsupported in this browser. Paste QR or enter backup code manually.'); return;
-    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false, video: { facingMode: 'environment' },
@@ -306,13 +300,14 @@ function OfflineGate({ eventId }: { eventId: string }) {
       if (!video) { stream.getTracks().forEach(t => t.stop()); setCameraOn(false); return; }
       video.srcObject = stream;
       await video.play();
-      const detector = new detectorClass({ formats: ['qr_code'] });
+      const decode = gateCamera();
       const scan = async () => {
         if (!cameraStream.current) return;
         try {
-          const codes = await detector.detect(video);
-          if (codes[0]?.rawValue) {
-            await lookup(codes[0].rawValue);
+          const code = decode(video);
+          if (code) {
+            stopCamera();
+            await lookup(code);
             return;
           }
         } catch { /* Some frames are undecodable; manual fallback remains available. */ }
@@ -415,7 +410,7 @@ function OfflineGate({ eventId }: { eventId: string }) {
       <div className="flex flex-wrap gap-2 items-end">
         <label className="label flex-1 min-w-52">QR contents or backup special code
           <input className="input mt-2" value={credential}
-            maxLength={100} onChange={e => setCredential(e.target.value)}
+            maxLength={512} onChange={e => setCredential(e.target.value)}
             placeholder="Paste QR or type G… code"/>
         </label>
         <button className="btn-primary" type="button" disabled={!valid || busy || !credential.trim()}
@@ -430,7 +425,7 @@ function OfflineGate({ eventId }: { eventId: string }) {
         {matched.pass.attendees.map(a => {
           const recorded = packageData.admissions.find(x => x.attendeeId === a.id);
           return <div className="flex gap-3 justify-between items-center" key={a.id}>
-            <span className="text-sm">{a.name}
+            <span className="text-sm">{a.name}{a.tableName && <strong> · Table: {a.tableName}</strong>}
               {a.alreadyCheckedIn ? ' · Already admitted before snapshot' : ''}
               {recorded ? ' · ' + recorded.status : ''}
             </span>

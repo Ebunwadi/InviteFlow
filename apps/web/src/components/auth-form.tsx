@@ -1,4 +1,5 @@
 'use client';
+import { gateLink } from '@/lib/gate-link';
 
 import { useState, type SubmitEventHandler } from 'react';
 import { useRouter } from 'next/navigation';
@@ -26,6 +27,11 @@ export function AuthForm({ mode, expired = false }: { mode: AuthMode; expired?: 
         method: 'POST',
         body: JSON.stringify(isRegister ? { displayName, email, password } : { email, password }),
       });
+      const target = new URLSearchParams(window.location.hash.slice(1)).get('gate');
+      if (!isRegister && target && gateLink(target)) {
+        window.location.replace(target);
+        return;
+      }
       router.replace('/dashboard');
       router.refresh();
     } catch (cause) {

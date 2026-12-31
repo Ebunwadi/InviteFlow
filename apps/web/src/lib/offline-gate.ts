@@ -20,7 +20,7 @@ export type OfflineManifest = {
     passId: string; qrHash: string; codeHash: string;
     partyLabel: string;
     attendees: Array<{
-      id: string; name: string; alreadyCheckedIn: boolean;
+      id: string; name: string; tableName?: string | null; alreadyCheckedIn: boolean;
     }>;
   }>;
 };

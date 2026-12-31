@@ -1,3 +1,4 @@
+import { gateUrl, seating, tableFor } from './pass-display';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -276,7 +277,7 @@ export class CheckInDeliveryWorker implements OnModuleInit, OnModuleDestroy {
           include: {
             invitation: true,
             rsvp: { include: {
-              attendees: { include: { attendance: true } },
+              attendees: { include: { attendance: true, seatingAssignments: seating } },
             } },
             eligibility: { select: { sessionId: true } },
           },
@@ -327,9 +328,12 @@ export class CheckInDeliveryWorker implements OnModuleInit, OnModuleDestroy {
         guestName: party.label, eventName: job.session.event.title,
         date, venue: job.session.venueName ?? 'Your event venue',
         invitationUrl: publicInvitationUrl(token),
-        code: pass.code, acceptedNames: attendees.map(a => a.fullName),
+        code: pass.code, acceptedNames: attendees.map(a => {
+          const table = tableFor(a, job.sessionId);
+          return table ? a.fullName + ' (Table: ' + table + ')' : a.fullName;
+        }),
       });
-      qrPng = checkInQrPng(pass.qr);
+      qrPng = checkInQrPng(gateUrl(party.eventId, job.sessionId, pass.qr));
     } catch {
       await this.db.checkInDeliveryJob.updateMany({
         where: { id, status: 'PROCESSING' },

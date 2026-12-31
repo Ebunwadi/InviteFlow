@@ -1,4 +1,5 @@
 'use client';
+import { gateLink } from '@/lib/gate-link';
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
@@ -22,7 +23,11 @@ export function OrganiserShell({ children }: { children: (user: PublicUser) => R
       .then(({ user: next }) => { if (active) setUser(next); })
       .catch((cause: unknown) => {
         if (!active) return;
-        if (cause instanceof ApiError && cause.status === 401) router.replace('/login');
+        if (cause instanceof ApiError && cause.status === 401) {
+          const path = window.location.pathname + window.location.hash;
+          if (gateLink(path)) window.location.replace('/login#gate=' + encodeURIComponent(path));
+          else router.replace('/login');
+        }
         else setError(cause instanceof Error ? cause.message : 'Cannot load your session.');
       })
       .finally(() => { if (active) setLoading(false); });

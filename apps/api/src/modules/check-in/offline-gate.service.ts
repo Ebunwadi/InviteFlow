@@ -1,3 +1,4 @@
+import { seating, tableFor } from './pass-display';
 import {
   ConflictException, Injectable, NotFoundException,
 } from '@nestjs/common';
@@ -61,7 +62,7 @@ export class OfflineGateService {
       include: {
         invitation: { select: { revokedAt: true, tokenHash: true } },
         rsvp: { include: {
-          attendees: { include: { attendance: { select: { sessionId: true } } } },
+          attendees: { include: { attendance: { select: { sessionId: true } }, seatingAssignments: seating } },
         } },
         checkInPasses: { where: { sessionId } },
       },
@@ -70,7 +71,7 @@ export class OfflineGateService {
 
     const accepted: Array<{
       passId: string; qrHash: string; codeHash: string; partyLabel: string;
-      attendees: Array<{ id: string; name: string; alreadyCheckedIn: boolean }>;
+      attendees: Array<{ id: string; name: string; tableName?: string | null; alreadyCheckedIn: boolean }>;
     }> = [];
     let unavailablePasses = 0;
     const checked = new Set((await this.db.checkInRecord.findMany({
@@ -110,7 +111,7 @@ export class OfflineGateService {
         passId: pass.id, qrHash: pass.qrHash, codeHash: pass.codeHash,
         partyLabel: party.label,
         attendees: attendees.map(a => ({
-          id: a.id, name: a.fullName,
+          id: a.id, name: a.fullName, tableName: tableFor(a, sessionId),
           alreadyCheckedIn: checked.has(a.id),
         })),
       });
